@@ -37,6 +37,18 @@ from .database import (
     get_db,
 )
 
+POST_RESOURCE_MAX_BYTES = 20 * 1024 * 1024
+POST_RESOURCE_EXTENSIONS = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+    ".pdf": "application/pdf", ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".txt": "text/plain", ".csv": "text/csv",
+}
+
 SECRET_KEY = os.getenv("SECRET_KEY", "local-development-key-change-before-deployment")
 TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "24"))
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "CampusBridge2026!")
@@ -110,6 +122,13 @@ class LoginBody(BaseModel):
     password: str
 
 
+class AcademicProgressUpdate(BaseModel):
+    semester_gpa: float | None = Field(default=None, ge=0, le=10)
+    current_cgpa: float | None = Field(default=None, ge=0, le=10)
+    credits_completed: int | None = Field(default=None, ge=0, le=1000)
+    total_credits: int | None = Field(default=None, ge=0, le=1000)
+
+
 class ProfileUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     campus: str | None = Field(default=None, max_length=80)
@@ -129,6 +148,14 @@ class ProfileUpdate(BaseModel):
     schedule: list[dict[str, Any]] | None = None
     consultation_preferences: list[str] | None = None
     response_time: str | None = Field(default=None, max_length=80)
+    academic_progress: AcademicProgressUpdate | None = None
+
+
+class PostResource(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    name: str = Field(min_length=1, max_length=255)
+    content_type: str = Field(default="application/octet-stream", max_length=120)
+    size: int = Field(ge=0, le=POST_RESOURCE_MAX_BYTES)
 
 
 class PostCreate(BaseModel):
@@ -138,15 +165,28 @@ class PostCreate(BaseModel):
     campus: str = Field(default="All Campuses", max_length=80)
     visibility: Literal["all", "campus"] = "all"
     tags: list[str] = Field(default_factory=list, max_length=8)
-    resources: list[str] = Field(default_factory=list, max_length=5)
+    resources: list[str | PostResource] = Field(default_factory=list, max_length=5)
 
     @field_validator("resources")
     @classmethod
-    def resources_must_be_http_links(cls, values: list[str]) -> list[str]:
+    def resources_must_be_http_links(cls, values: list[str | PostResource]) -> list[str | PostResource]:
         for value in values:
-            parsed = urlsplit(value)
-            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-                raise ValueError("Resources must use an http or https URL.")
+            resource_url = value.url if isinstance(value, PostResource) else value
+            parsed = urlsplit(resource_url)
+            external_url = parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+            filename = parsed.path.rsplit("/", 1)[-1]
+            stem, extension = os.path.splitext(filename)
+            local_upload = (
+                resource_url.startswith("/api/posts/resources/")
+                and resource_url == f"/api/posts/resources/{filename}"
+                and len(stem) == 32
+                and all(char in "0123456789abcdef" for char in stem)
+                and extension in POST_RESOURCE_EXTENSIONS
+                and not parsed.query
+                and not parsed.fragment
+            )
+            if not (external_url or local_upload):
+                raise ValueError("Resources must be http(s) links or CampusBridge uploads.")
         return values
 
 
@@ -193,6 +233,7 @@ PROFILE_COVER_MEDIA_DIR = Path(os.getenv("MEDIA_DIR", str(Path(__file__).resolve
 PROFILE_COVER_MAX_BYTES = 2 * 1024 * 1024
 PROFILE_AVATAR_MEDIA_DIR = PROFILE_COVER_MEDIA_DIR / "avatars"
 PROFILE_AVATAR_MAX_BYTES = 10 * 1024 * 1024
+POST_RESOURCE_MEDIA_DIR = PROFILE_COVER_MEDIA_DIR / "post_resources"
 
 
 def profile_avatar_file(filename: str) -> tuple[Path, str]:
@@ -236,6 +277,7 @@ def user_dict(user: User) -> dict[str, Any]:
         "schedule": user.schedule or [],
         "consultation_preferences": user.consultation_preferences or [],
         "athletics": user.athletics or {},
+        "academic_progress": user.academic_progress or {},
         "response_time": user.response_time,
         "verified": user.verified,
         "active": user.active,
@@ -404,6 +446,8 @@ def me(user: User = Depends(current_user)) -> dict[str, Any]:
 @app.patch("/api/auth/me")
 def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
     allowed = body.model_dump(exclude_unset=True)
+    if user.role != "student":
+        allowed.pop("academic_progress", None)
     if user.role != "faculty":
         allowed.pop("availability", None)
         allowed.pop("schedule", None)
@@ -415,6 +459,21 @@ def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = D
         allowed.pop("years_experience", None)
         allowed.pop("consultation_preferences", None)
         allowed.pop("response_time", None)
+    if "academic_progress" in allowed:
+        submitted = allowed["academic_progress"] or {}
+        previous = user.academic_progress or {}
+        progress = {
+            "semester_gpa": submitted.get("semester_gpa", previous.get("semester_gpa")),
+            "current_cgpa": submitted.get("current_cgpa", previous.get("current_cgpa")),
+            "credits_completed": submitted.get("credits_completed", previous.get("credits_completed")),
+            "total_credits": submitted.get("total_credits", previous.get("total_credits")),
+        }
+        semester_name = (allowed.get("semester", user.semester) or "").strip()
+        history = [item for item in (previous.get("semester_history") or []) if item.get("semester", "").casefold() != semester_name.casefold()]
+        if semester_name and any(value is not None for value in progress.values()):
+            history.append({"semester": semester_name, **progress})
+        progress["semester_history"] = history
+        allowed["academic_progress"] = progress
     for key, value in allowed.items():
         setattr(user, key, value)
     db.commit()
@@ -517,6 +576,35 @@ async def update_profile_avatar(
         remove_profile_avatar_file(old_filename)
     db.refresh(user)
     return user_dict(user)
+
+
+@app.post("/api/posts/resources/upload", status_code=201)
+async def upload_post_resource(file: UploadFile = File(...), user: User = Depends(current_user)) -> dict[str, Any]:
+    original_name = (file.filename or "resource").replace("\\", "/").rsplit("/", 1)[-1]
+    extension = Path(original_name).suffix.lower()
+    media_type = POST_RESOURCE_EXTENSIONS.get(extension)
+    if not media_type:
+        raise HTTPException(status_code=415, detail="Upload an image, PDF, Word, PowerPoint, Excel, TXT, or CSV file.")
+    contents = await file.read(POST_RESOURCE_MAX_BYTES + 1)
+    if len(contents) > POST_RESOURCE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Each attachment must be 20 MB or smaller.")
+    if not contents:
+        raise HTTPException(status_code=400, detail="The selected file is empty.")
+    POST_RESOURCE_MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}{extension}"
+    (POST_RESOURCE_MEDIA_DIR / filename).write_bytes(contents)
+    return {"url": f"/api/posts/resources/{filename}", "name": original_name, "content_type": media_type, "size": len(contents)}
+
+
+@app.get("/api/posts/resources/{filename}")
+def get_post_resource(filename: str) -> FileResponse:
+    stem, extension = os.path.splitext(filename)
+    if len(stem) != 32 or any(char not in "0123456789abcdef" for char in stem) or extension not in POST_RESOURCE_EXTENSIONS:
+        raise HTTPException(status_code=404, detail="The attachment is unavailable.")
+    path = POST_RESOURCE_MEDIA_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="The attachment is unavailable.")
+    return FileResponse(path, media_type=POST_RESOURCE_EXTENSIONS[extension], headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/api/posts")
@@ -1001,6 +1089,7 @@ def startup() -> None:
         connection.execute(text("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS student_id VARCHAR(80) NOT NULL DEFAULT ''"))
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image_filename VARCHAR(80) NOT NULL DEFAULT ''"))
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS athletics JSONB NOT NULL DEFAULT '{}'::jsonb"))
+        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS academic_progress JSONB NOT NULL DEFAULT '{}'::jsonb"))
     if os.getenv("SEED_DEMO_DATA", "true").lower() == "true":
         seed_demo_data()
         seed_demo_athlete()
