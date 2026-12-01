@@ -35,6 +35,7 @@ class User(Base):
     availability: Mapped[str] = mapped_column(String(24), default="busy")
     schedule: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     consultation_preferences: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    athletics: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     response_time: Mapped[str] = mapped_column(String(80), default="Within 24 hours")
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)

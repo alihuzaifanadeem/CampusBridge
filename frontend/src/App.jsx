@@ -113,6 +113,9 @@ export default function App() {
 
   const login = (nextUser, nextToken = null) => {
     setUser(nextUser)
+    setUsers(items => items.some(person => String(person.id) === String(nextUser.id))
+      ? items.map(person => String(person.id) === String(nextUser.id) ? nextUser : person)
+      : [nextUser, ...items])
     setToken(nextToken || 'demo')
     if (nextToken) localStorage.setItem('cb.token', nextToken)
     else localStorage.removeItem('cb.token')

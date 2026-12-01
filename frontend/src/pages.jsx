@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Activity, ArrowDownUp, ArrowLeft, ArrowRight, BadgeCheck, Bell, Bookmark, BookOpen, BriefcaseBusiness, CalendarDays, Camera, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3, Copy, Eye, FileText, Filter, FlaskConical, GraduationCap, Heart, Link2, Mail, MapPin, MessageCircle, MoreHorizontal, Plus, RefreshCw, Search, Send, Settings, Share2, ShieldCheck, SlidersHorizontal, Sparkles, ThumbsUp, UsersRound, X } from 'lucide-react'
+import { Activity, ArrowDownUp, ArrowLeft, ArrowRight, BadgeCheck, Bell, Bookmark, BookOpen, BriefcaseBusiness, CalendarDays, Camera, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3, Copy, Eye, FileText, Filter, FlaskConical, GraduationCap, Heart, Link2, Mail, MapPin, Medal, MessageCircle, MoreHorizontal, Plus, RefreshCw, Search, Send, Settings, Share2, ShieldCheck, SlidersHorizontal, Sparkles, ThumbsUp, Trophy, UsersRound, Waves, X } from 'lucide-react'
 import { request, postJson, postForm, patchJson } from './api.js'
 import { campuses, demoAccounts, demoEvents } from './demoData.js'
 import { Avatar, CampusMark, EventIcon, FacultyIcon, Metric, RoleBadge, SectionTitle, StatusPill, Toast, initials } from './components.jsx'
@@ -321,6 +321,56 @@ export function FacultyPage() {
   </div>
 }
 
+function AthleteAnalytics({ athlete }) {
+  const sports = athlete.sports || []
+  const annual = athlete.annual_competitions || []
+  const medalTypes = [
+    { key: 'gold', label: 'Gold', color: '#e7ad36' },
+    { key: 'silver', label: 'Silver', color: '#9ba9bd' },
+    { key: 'bronze', label: 'Bronze', color: '#c9875c' },
+  ]
+  const medalsFor = sport => medalTypes.reduce((result, item) => ({ ...result, [item.key]: Number(sport.medals?.[item.key]) || 0 }), {})
+  const totals = sports.reduce((result, sport) => {
+    const medals = medalsFor(sport)
+    return {
+      gold: result.gold + medals.gold,
+      silver: result.silver + medals.silver,
+      bronze: result.bronze + medals.bronze,
+      competitions: result.competitions + (Number(sport.competitions) || 0),
+    }
+  }, { gold: 0, silver: 0, bronze: 0, competitions: 0 })
+  const medalCount = totals.gold + totals.silver + totals.bronze
+  let angle = 0
+  const donutStops = medalTypes.map(item => {
+    const end = angle + (medalCount ? (totals[item.key] / medalCount) * 100 : 0)
+    const stop = `${item.color} ${angle}% ${end}%`
+    angle = end
+    return stop
+  })
+  const maxYearCount = Math.max(1, ...annual.map(item => Number(item.count) || 0))
+
+  return <section className="panel athlete-dashboard">
+    <div className="athlete-dashboard-heading"><div><span className="eyebrow">Sample athlete analytics</span><h2>Sports & competition record</h2><p>Example university representation in {sports.map(item => item.name).join(' and ')}.</p></div><span className="athlete-status"><Trophy size={15} />University athlete</span></div>
+    <div className="athlete-metrics">
+      <div><span className="athlete-metric-icon athlete-icon-blue"><Waves size={18} /></span><strong>{sports.length}</strong><small>Sports represented</small></div>
+      <div><span className="athlete-metric-icon athlete-icon-violet"><CalendarDays size={18} /></span><strong>{totals.competitions}</strong><small>Competition entries</small></div>
+      <div><span className="athlete-metric-icon athlete-icon-gold"><Medal size={18} /></span><strong>{medalCount}</strong><small>Medals earned</small></div>
+      <div><span className="athlete-metric-icon athlete-icon-green"><Activity size={18} /></span><strong>{athlete.years_active || 0}</strong><small>Seasons active</small></div>
+    </div>
+    <div className="athlete-chart-grid">
+      <section className="athlete-chart-card"><div className="athlete-chart-heading"><div><h3>Medals by sport</h3><p>Competition podium finishes</p></div><Trophy size={17} /></div><div className="athlete-sport-list">{sports.map(sport => {
+        const medals = medalsFor(sport)
+        const sportMedals = medals.gold + medals.silver + medals.bronze
+        return <div className="athlete-sport-row" key={sport.name}><div className="athlete-sport-label"><div><strong>{sport.name}</strong><small>{sport.competitions} competitions · {sport.disciplines?.join(', ')}</small></div><b>{sportMedals} medals</b></div><div className="athlete-stacked-bar" role="img" aria-label={`${sport.name}: ${medals.gold} gold, ${medals.silver} silver, ${medals.bronze} bronze`}>{medalTypes.map(item => medals[item.key] > 0 && <i key={item.key} className={`medal-segment medal-${item.key}`} style={{ width: `${(medals[item.key] / Math.max(1, sportMedals)) * 100}%` }} />)}</div><div className="athlete-sport-detail"><span>{sport.personal_best || sport.record || 'University competition team'}</span><div>{medalTypes.map(item => <small key={item.key}><i className={`medal-dot medal-${item.key}`} />{medals[item.key]} {item.label}</small>)}</div></div></div>
+      })}</div></section>
+      <section className="athlete-chart-card athlete-medal-summary"><div className="athlete-chart-heading"><div><h3>Medal breakdown</h3><p>All recorded sports</p></div><Medal size={17} /></div><div className="athlete-donut" role="img" aria-label={`${totals.gold} gold, ${totals.silver} silver, ${totals.bronze} bronze medals`} style={{ background: medalCount ? `conic-gradient(${donutStops.join(', ')})` : 'conic-gradient(#e7edf5 0 100%)' }}><span>{medalCount}<small>medals</small></span></div><div className="athlete-donut-legend">{medalTypes.map(item => <div key={item.key}><span><i className={`medal-dot medal-${item.key}`} />{item.label}</span><strong>{totals[item.key]}</strong></div>)}</div></section>
+      <section className="athlete-chart-card athlete-year-card"><div className="athlete-chart-heading"><div><h3>Competition entries by year</h3><p>Annual university representation</p></div><Activity size={17} /></div><div className="athlete-year-chart" role="img" aria-label={annual.map(item => `${item.year}: ${item.count} competitions`).join(', ')}>{annual.map(item => <div className="athlete-year-column" key={item.year}><strong>{item.count}</strong><div className="athlete-year-track"><i style={{ height: `${Math.max(8, ((Number(item.count) || 0) / maxYearCount) * 100)}%` }} /></div><span>{item.year}</span></div>)}</div></section>
+    </div>
+    {!!athlete.achievements?.length && <div className="athlete-results"><div className="athlete-results-heading"><h3>Competition highlights</h3><span>Sample records</span></div><div className="athlete-result-list">{athlete.achievements.map((item, index) => <article className="athlete-result" key={`${item.year}-${item.event}-${index}`}><span className={`athlete-result-medal medal-${item.medal || 'gold'}`}><Medal size={16} /></span><div><strong>{item.event}</strong><small>{item.sport} · {item.year}</small></div><b>{item.result}</b></article>)}</div></div>}
+    <p className="athlete-demo-note">These are example demo records. Real competition achievements can be added to an athlete’s profile.</p>
+  </section>
+}
+
 export function PublicProfilePage() {
   const { id } = useParams()
   const { user, users, posts, token, isLive } = useCampusBridge()
@@ -380,6 +430,7 @@ export function PublicProfilePage() {
     <div className="public-profile-grid">
       <div className="profile-main-column">
         <section className="panel profile-about"><SectionTitle icon={GraduationCap} title="About" /><p>{profile.bio || 'This member has not added an introduction yet.'}</p><div className="credential-grid">{academicItems.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value || 'Not provided'}</strong></div>)}</div>{!!profile.expertise?.length && <div className="public-profile-interests"><strong>Skills and interests</strong><div className="tag-row">{profile.expertise.map(item => <span className="topic-tag" key={item}>{item}</span>)}</div></div>}</section>
+        {profile.athletics?.university_representative && <AthleteAnalytics athlete={profile.athletics} />}
         <section className="public-profile-posts"><div className="public-profile-section-title"><div><span className="eyebrow">Community activity</span><h2>Posts by {profile.full_name.split(' ')[0]}</h2></div><span>{authoredPosts.length} {authoredPosts.length === 1 ? 'post' : 'posts'}</span></div><div className="post-list">{authoredPosts.map(post => <PostCard key={post.id} post={post} />)}{!authoredPosts.length && <div className="empty-state panel"><MessageCircle size={25} /><strong>No posts yet</strong><p>Posts from this member will appear here.</p></div>}</div></section>
       </div>
       <aside className="profile-side-column"><section className="panel public-profile-community"><SectionTitle icon={UsersRound} title="University profile" /><div className="public-profile-fact"><span>Role</span><strong>{labelRole(profile.role)}</strong></div><div className="public-profile-fact"><span>Campus</span><strong>{profile.campus || 'Not provided'}</strong></div><div className="public-profile-fact"><span>Department</span><strong>{profile.department || 'Not provided'}</strong></div>{String(profile.id) === String(user?.id) && <Link className="button button-secondary full-width" to="/settings"><Settings size={15} />Edit your profile</Link>}</section></aside>
@@ -422,6 +473,7 @@ export function ProfilePage() {
   return <div className="profile-page"><SharedProfileCover className="profile-cover" label="CampusBridge · Your academic journey" /><div className="profile-overlap"><Avatar user={user} size="xxl" /><div className="profile-identity"><div className="author-name-row"><h1>{user.full_name}</h1>{user.verified && user.role === 'faculty' && <BadgeCheck size={18} className="verified-icon" />}</div><p>{subtitle}</p><p className="profile-bio">{user.bio || 'Add a short introduction to help your university community connect with you.'}</p></div><Link className="button button-primary" to="/settings"><Settings size={15} />Edit profile</Link></div>
     <div className="profile-content-grid"><div className="profile-main-column"><section className="panel"><SectionTitle icon={GraduationCap} title={user.role === 'faculty' ? 'Professional information' : 'Academic information'} /><div className="credential-grid">{user.role === 'student' ? <><div><span>Degree program</span><strong>{user.program || 'BS Computer Science'}</strong></div><div><span>Department</span><strong>{user.department || 'Computer Science'}</strong></div><div><span>Current semester</span><strong>{user.semester || 'Semester 7'}</strong></div><div><span>Campus</span><strong>{user.campus}</strong></div><div><span>Enrollment year</span><strong>2023</strong></div><div><span>Expected graduation</span><strong>2027</strong></div></> : <><div><span>Role</span><strong>{labelRole(user.role)}</strong></div><div><span>Department</span><strong>{user.department || 'Not provided'}</strong></div><div><span>Campus</span><strong>{user.campus}</strong></div><div><span>Academic standing</span><strong>{user.role === 'faculty' ? user.qualifications || 'Faculty member' : `Class of ${user.passing_year || '2024'}`}</strong></div></>}</div>
       {user.role === 'student' && <><div className="tag-row interest-tags">{(user.expertise || []).map(item => <span className="topic-tag" key={item}>{item}</span>)}</div><div className="progress-section"><div><strong>Academic progress</strong><span>Sample profile values</span></div><div className="progress-metrics"><div><strong>3.72</strong><small>Current CGPA</small></div><div><strong>120</strong><small>Credits completed</small></div><div><strong>12</strong><small>Credits remaining</small></div><div><strong>91%</strong><small>Degree progress</small></div></div><div className="progress-track"><i /></div></div></>}</section>
+      {user.athletics?.university_representative && <AthleteAnalytics athlete={user.athletics} />}
       <section className="panel"><SectionTitle icon={Activity} title="Activity statistics" aside={<span className="sample-label">Sample values</span>} /><div className="profile-stat-grid"><div><strong>{mine.length}</strong><small>Posts created</small></div><div><strong>89</strong><small>Discussions</small></div><div><strong>15</strong><small>Faculty interactions</small></div><div><strong>7</strong><small>Collaborations</small></div><div><strong>32</strong><small>Resources shared</small></div><div><strong>56</strong><small>Saved posts</small></div></div></section>
       <section className="panel profile-activity"><div className="profile-tabs">{['My posted threads', 'Saved discussions', 'Research contributions', 'Activity history'].map(item => <button key={item} className={activityTab === item ? 'profile-tab-active' : ''} onClick={() => setActivityTab(item)}>{item}</button>)}</div><div className="profile-post-list">{shownPosts.map(post => <Link to="/" key={post.id} className="profile-post-row"><strong>{post.title}</strong><span>{formatDate(post.created_at)} · #{post.tags?.[0] || 'Discussion'}</span><small><ThumbsUp size={13} />{post.like_count} <MessageCircle size={13} />{post.comment_count}</small></Link>)}{!shownPosts.length && <p className="muted-small">Nothing to show in this section yet.</p>}</div></section></div>
       <aside className="profile-side-column"><section className="panel"><SectionTitle icon={GraduationCap} title="Achievements" aside={<span className="sample-label">Examples</span>} /><div className="achievement-list"><div className="achievement achievement-gold"><strong>🏅 Dean's List 2024</strong><small>Academic excellence</small></div><div className="achievement achievement-blue"><strong>📜 Google Data Analytics</strong><small>Professional certification</small></div><div className="achievement achievement-violet"><strong>🏆 Hackathon finalist</strong><small>National competition</small></div><div className="achievement achievement-green"><strong>🔬 Research contributor</strong><small>Academic collaboration</small></div></div></section><section className="panel"><SectionTitle icon={UsersRound} title="Connections" aside={<span className="sample-label">Examples</span>} /><div className="connection-line"><span>Faculty</span><strong>{users.filter(item => item.role === 'faculty').length}</strong><div className="avatar-stack">{users.filter(item => item.role === 'faculty').slice(0, 4).map(person => <Avatar user={person} size="xs" key={person.id} />)}</div></div><div className="connection-line"><span>Students</span><strong>{users.filter(item => item.role === 'student').length}</strong><div className="avatar-stack">{users.filter(item => item.role === 'student').slice(0, 3).map(person => <Avatar user={person} size="xs" key={person.id} />)}</div></div><div className="connection-line"><span>Alumni</span><strong>{users.filter(item => item.role === 'alumni').length}</strong><div className="avatar-stack">{users.filter(item => item.role === 'alumni').map(person => <Avatar user={person} size="xs" key={person.id} />)}</div></div></section><section className="panel"><SectionTitle icon={Sparkles} title="Skills & interests" /><div className="tag-row">{(user.expertise || []).length ? user.expertise.map(item => <span className="topic-tag" key={item}>{item}</span>) : <span className="muted-small">Add interests in your profile settings.</span>}</div></section></aside></div>

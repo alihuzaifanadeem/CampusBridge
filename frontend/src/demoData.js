@@ -9,6 +9,7 @@ export const demoUsers = [
   { id: 6, email: 'faculty4@campusbridge.edu', full_name: 'Asad Ur Rehman', role: 'faculty', campus: 'North Campus', department: 'Computer Science', program: '', semester: '', passing_year: '', designation: 'Senior Lecturer', bio: 'Deep learning, neural networks, and computer vision.', expertise: ['Deep Learning', 'Neural Networks', 'Computer Vision'], verified: true, availability: 'available', qualifications: 'MS, Computer Science', years_experience: 15, room: 'Room 8, 2nd floor' },
   { id: 7, email: 'admin@campusbridge.edu', full_name: 'CampusBridge Admin', role: 'admin', campus: 'Main Campus', department: '', expertise: [], verified: true, availability: 'busy' },
   { id: 8, email: 'sysadmin@campusbridge.edu', full_name: 'System Administrator', role: 'system_admin', campus: 'Main Campus', department: '', expertise: [], verified: true, availability: 'busy' },
+  { id: 9, email: 'athlete@campusbridge.edu', full_name: 'Rayan Ahmed', role: 'student', campus: 'Main Campus', department: 'Computer Science', program: 'BS Computer Science', semester: 'Semester 6', passing_year: '', designation: '', bio: 'Computer Science student and university athlete representing CampusBridge University in swimming and badminton. I enjoy building software and competing in inter-university events.', expertise: ['Computer Science', 'Python', 'Artificial Intelligence', 'Sports Analytics'], verified: true, availability: 'busy', qualifications: '', years_experience: 0, room: '', athletics: { university_representative: true, years_active: 3, sports: [{ name: 'Swimming', competitions: 9, disciplines: ['50 m freestyle', '100 m freestyle'], personal_best: '50 m freestyle · 27.84 sec', medals: { gold: 2, silver: 1, bronze: 1 } }, { name: 'Badminton', competitions: 7, disciplines: ['Singles', 'Doubles'], record: '12 match wins', medals: { gold: 1, silver: 2, bronze: 0 } }], annual_competitions: [{ year: 2023, count: 2 }, { year: 2024, count: 4 }, { year: 2025, count: 5 }, { year: 2026, count: 5 }], achievements: [{ year: 2026, sport: 'Swimming', event: 'Inter-University Championship', result: 'Gold · 50 m freestyle', medal: 'gold' }, { year: 2025, sport: 'Badminton', event: 'University Games', result: 'Silver · Doubles', medal: 'silver' }, { year: 2025, sport: 'Swimming', event: 'Inter-University Championship', result: 'Bronze · 100 m freestyle', medal: 'bronze' }, { year: 2024, sport: 'Badminton', event: 'Intercollegiate Cup', result: 'Gold · Singles', medal: 'gold' }, { year: 2024, sport: 'Swimming', event: 'Campus Invitational', result: 'Silver · 50 m freestyle', medal: 'silver' }] } },
 ]
 
 export const demoPosts = [
@@ -35,6 +36,7 @@ export const demoEvents = [
 
 export const demoAccounts = [
   { role: 'Student', email: 'student@campusbridge.edu', user: demoUsers[0] },
+  { role: 'Student athlete', email: 'athlete@campusbridge.edu', user: demoUsers[8] },
   { role: 'Faculty', email: 'faculty@campusbridge.edu', user: demoUsers[1] },
   { role: 'Alumni', email: 'alumni@campusbridge.edu', user: demoUsers[3] },
   { role: 'Admin', email: 'admin@campusbridge.edu', user: demoUsers[6] },

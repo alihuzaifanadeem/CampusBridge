@@ -39,6 +39,7 @@ from .database import (
 
 SECRET_KEY = os.getenv("SECRET_KEY", "local-development-key-change-before-deployment")
 TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "24"))
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "CampusBridge2026!")
 
 
 def hash_password(password: str) -> str:
@@ -234,6 +235,7 @@ def user_dict(user: User) -> dict[str, Any]:
         "availability": user.availability,
         "schedule": user.schedule or [],
         "consultation_preferences": user.consultation_preferences or [],
+        "athletics": user.athletics or {},
         "response_time": user.response_time,
         "verified": user.verified,
         "active": user.active,
@@ -951,11 +953,54 @@ def seed_demo_data() -> None:
         db.commit()
 
 
+def seed_demo_athlete() -> None:
+    athletics = {
+        "university_representative": True,
+        "years_active": 3,
+        "sports": [
+            {"name": "Swimming", "competitions": 9, "disciplines": ["50 m freestyle", "100 m freestyle"], "personal_best": "50 m freestyle · 27.84 sec", "medals": {"gold": 2, "silver": 1, "bronze": 1}},
+            {"name": "Badminton", "competitions": 7, "disciplines": ["Singles", "Doubles"], "record": "12 match wins", "medals": {"gold": 1, "silver": 2, "bronze": 0}},
+        ],
+        "annual_competitions": [{"year": 2023, "count": 2}, {"year": 2024, "count": 4}, {"year": 2025, "count": 5}, {"year": 2026, "count": 5}],
+        "achievements": [
+            {"year": 2026, "sport": "Swimming", "event": "Inter-University Championship", "result": "Gold · 50 m freestyle", "medal": "gold"},
+            {"year": 2025, "sport": "Badminton", "event": "University Games", "result": "Silver · Doubles", "medal": "silver"},
+            {"year": 2025, "sport": "Swimming", "event": "Inter-University Championship", "result": "Bronze · 100 m freestyle", "medal": "bronze"},
+            {"year": 2024, "sport": "Badminton", "event": "Intercollegiate Cup", "result": "Gold · Singles", "medal": "gold"},
+            {"year": 2024, "sport": "Swimming", "event": "Campus Invitational", "result": "Silver · 50 m freestyle", "medal": "silver"},
+        ],
+    }
+    with SessionLocal() as db:
+        athlete = db.scalar(select(User).where(User.email == "athlete@campusbridge.edu"))
+        if athlete:
+            if athlete.role == "student" and not athlete.athletics:
+                athlete.athletics = athletics
+                db.commit()
+            return
+        db.add(User(
+            email="athlete@campusbridge.edu",
+            password_hash=hash_password(DEMO_PASSWORD),
+            full_name="Rayan Ahmed",
+            role="student",
+            campus="Main Campus",
+            department="Computer Science",
+            program="BS Computer Science",
+            semester="Semester 6",
+            bio="Computer Science student and university athlete representing CampusBridge University in swimming and badminton. I enjoy building software and competing in inter-university events.",
+            expertise=["Computer Science", "Python", "Artificial Intelligence", "Sports Analytics"],
+            athletics=athletics,
+            verified=True,
+        ))
+        db.commit()
+
+
 @app.on_event("startup")
 def startup() -> None:
     Base.metadata.create_all(bind=engine)
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS student_id VARCHAR(80) NOT NULL DEFAULT ''"))
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image_filename VARCHAR(80) NOT NULL DEFAULT ''"))
+        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS athletics JSONB NOT NULL DEFAULT '{}'::jsonb"))
     if os.getenv("SEED_DEMO_DATA", "true").lower() == "true":
         seed_demo_data()
+        seed_demo_athlete()
