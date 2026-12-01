@@ -1047,6 +1047,9 @@ def seed_demo_athlete() -> None:
         if athlete:
             if athlete.role == "student":
                 athlete.athletics = {}
+                athlete.academic_progress = {}
+                athlete.bio = "Computer Science student interested in software development and research."
+                athlete.expertise = ["Computer Science", "Python", "Artificial Intelligence"]
             db.commit()
             return
         db.add(User(
