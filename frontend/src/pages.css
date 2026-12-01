@@ -412,3 +412,5 @@
   .athlete-result > b { grid-column: 2; text-align: left; }
   .athlete-sport-detail { align-items: flex-start; flex-direction: column; }
 }
+
+.settings-avatar > div { width: 100%; }.profile-photo-controls { width: 100%; justify-content: flex-end; }.athlete-edit-section .setting-toggle { border: 0; }.athlete-sports-input { display: flex; flex-direction: column; gap: 6px; color: #45546c; font-size: 12px; font-weight: 700; }.athlete-sports-input small { color: #8996a8; font-weight: 400; }

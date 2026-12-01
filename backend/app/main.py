@@ -123,7 +123,6 @@ class LoginBody(BaseModel):
 
 
 class AcademicProgressUpdate(BaseModel):
-    semester_gpa: float | None = Field(default=None, ge=0, le=10)
     current_cgpa: float | None = Field(default=None, ge=0, le=10)
     credits_completed: int | None = Field(default=None, ge=0, le=1000)
     total_credits: int | None = Field(default=None, ge=0, le=1000)
@@ -149,6 +148,7 @@ class ProfileUpdate(BaseModel):
     consultation_preferences: list[str] | None = None
     response_time: str | None = Field(default=None, max_length=80)
     academic_progress: AcademicProgressUpdate | None = None
+    athletics: dict[str, Any] | None = None
 
 
 class PostResource(BaseModel):
@@ -448,6 +448,7 @@ def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = D
     allowed = body.model_dump(exclude_unset=True)
     if user.role != "student":
         allowed.pop("academic_progress", None)
+        allowed.pop("athletics", None)
     if user.role != "faculty":
         allowed.pop("availability", None)
         allowed.pop("schedule", None)
@@ -463,7 +464,6 @@ def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = D
         submitted = allowed["academic_progress"] or {}
         previous = user.academic_progress or {}
         progress = {
-            "semester_gpa": submitted.get("semester_gpa", previous.get("semester_gpa")),
             "current_cgpa": submitted.get("current_cgpa", previous.get("current_cgpa")),
             "credits_completed": submitted.get("credits_completed", previous.get("credits_completed")),
             "total_credits": submitted.get("total_credits", previous.get("total_credits")),
@@ -1042,28 +1042,12 @@ def seed_demo_data() -> None:
 
 
 def seed_demo_athlete() -> None:
-    athletics = {
-        "university_representative": True,
-        "years_active": 3,
-        "sports": [
-            {"name": "Swimming", "competitions": 9, "disciplines": ["50 m freestyle", "100 m freestyle"], "personal_best": "50 m freestyle · 27.84 sec", "medals": {"gold": 2, "silver": 1, "bronze": 1}},
-            {"name": "Badminton", "competitions": 7, "disciplines": ["Singles", "Doubles"], "record": "12 match wins", "medals": {"gold": 1, "silver": 2, "bronze": 0}},
-        ],
-        "annual_competitions": [{"year": 2023, "count": 2}, {"year": 2024, "count": 4}, {"year": 2025, "count": 5}, {"year": 2026, "count": 5}],
-        "achievements": [
-            {"year": 2026, "sport": "Swimming", "event": "Inter-University Championship", "result": "Gold · 50 m freestyle", "medal": "gold"},
-            {"year": 2025, "sport": "Badminton", "event": "University Games", "result": "Silver · Doubles", "medal": "silver"},
-            {"year": 2025, "sport": "Swimming", "event": "Inter-University Championship", "result": "Bronze · 100 m freestyle", "medal": "bronze"},
-            {"year": 2024, "sport": "Badminton", "event": "Intercollegiate Cup", "result": "Gold · Singles", "medal": "gold"},
-            {"year": 2024, "sport": "Swimming", "event": "Campus Invitational", "result": "Silver · 50 m freestyle", "medal": "silver"},
-        ],
-    }
     with SessionLocal() as db:
         athlete = db.scalar(select(User).where(User.email == "athlete@campusbridge.edu"))
         if athlete:
-            if athlete.role == "student" and not athlete.athletics:
-                athlete.athletics = athletics
-                db.commit()
+            if athlete.role == "student":
+                athlete.athletics = {}
+            db.commit()
             return
         db.add(User(
             email="athlete@campusbridge.edu",
@@ -1074,9 +1058,9 @@ def seed_demo_athlete() -> None:
             department="Computer Science",
             program="BS Computer Science",
             semester="Semester 6",
-            bio="Computer Science student and university athlete representing CampusBridge University in swimming and badminton. I enjoy building software and competing in inter-university events.",
-            expertise=["Computer Science", "Python", "Artificial Intelligence", "Sports Analytics"],
-            athletics=athletics,
+            bio="Computer Science student interested in software, research, and university activities.",
+            expertise=["Computer Science", "Python", "Artificial Intelligence"],
+            athletics={},
             verified=True,
         ))
         db.commit()
