@@ -90,22 +90,25 @@ export default function App() {
 
   useEffect(() => {
     if (!user || !isLive) return
+    let cancelled = false
     const load = async () => {
       const tasks = [request('/posts', {}, token), request('/users?role=faculty', {}, token)]
       if (user.role === 'faculty') tasks.push(request('/guidance-requests', {}, token), request('/collaborations', {}, token))
       if (user.role === 'student' || user.role === 'alumni') tasks.push(request('/guidance-requests', {}, token))
       const results = await Promise.allSettled(tasks)
+      if (cancelled) return
       if (results[0].status === 'fulfilled') setPosts(results[0].value)
       if (results[1].status === 'fulfilled') setUsers([user, ...results[1].value.filter(item => item.id !== user.id)])
       if (results[2]?.status === 'fulfilled') setGuidance(results[2].value)
       if (user.role === 'faculty' && results[3]?.status === 'fulfilled') setCollaborations(results[3].value)
     }
     load()
+    return () => { cancelled = true }
   }, [user, token])
 
   useEffect(() => {
     if (isLive) return
-    localStorage.setItem('cb.demo.posts', JSON.stringify(posts))
+    localStorage.setItem('cb.demo.posts', JSON.stringify(posts.map(post => ({ ...post, saved: false }))))
     localStorage.setItem('cb.demo.users', JSON.stringify(users))
     localStorage.setItem('cb.demo.guidance', JSON.stringify(guidance))
     localStorage.setItem('cb.demo.collaborations', JSON.stringify(collaborations))
@@ -113,6 +116,11 @@ export default function App() {
 
   const login = (nextUser, nextToken = null) => {
     setUser(nextUser)
+    if (nextToken) setPosts([])
+    else {
+      const savedIds = restore(`cb.demo.savedPosts.${nextUser.id}`, []).map(String)
+      setPosts(restore('cb.demo.posts', demoPosts).map(post => ({ ...post, saved: savedIds.includes(String(post.id)) })))
+    }
     setUsers(items => items.some(person => String(person.id) === String(nextUser.id))
       ? items.map(person => String(person.id) === String(nextUser.id) ? nextUser : person)
       : [nextUser, ...items])
@@ -150,7 +158,12 @@ export default function App() {
       try { const result = await postJson(`/posts/${postId}/save`, {}, token); setPosts(items => items.map(item => item.id === postId ? { ...item, saved: result.saved } : item)); notify(result.saved ? 'Saved to your discussions.' : 'Removed from saved discussions.'); return }
       catch (error) { notify(error.message, 'error'); return }
     }
-    setPosts(items => items.map(item => item.id === postId ? { ...item, saved: !item.saved } : item))
+    const key = `cb.demo.savedPosts.${user?.id ?? 'guest'}`
+    const savedIds = restore(key, []).map(String)
+    const targetId = String(postId)
+    const nextSavedIds = savedIds.includes(targetId) ? savedIds.filter(id => id !== targetId) : [...savedIds, targetId]
+    localStorage.setItem(key, JSON.stringify(nextSavedIds))
+    setPosts(items => items.map(item => String(item.id) === targetId ? { ...item, saved: nextSavedIds.includes(targetId) } : item))
   }
 
   const addComment = async (postId, content) => {
