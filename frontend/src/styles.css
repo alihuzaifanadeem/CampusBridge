@@ -85,7 +85,7 @@ kbd { flex: 0 0 auto; padding: 2px 5px; border: 1px solid #e6eaf1; border-radius
 .avatar-image { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .avatar-xs { width: 25px; height: 25px; font-size: 12px; }
 .avatar-sm { width: 32px; height: 32px; font-size: 12px; }
-.avatar-lg { width: 75px; height: 475px; font-size: 30px; }
+.avatar-lg { width: 75px; height: 75px; font-size: 30px; }
 .avatar-xl { width: 74px; height: 74px; font-size: 21px; }
 .avatar-xxl { width: 88px; height: 88px; font-size: 24px; }
 .avatar-blue { color: #235ed8; background: linear-gradient(145deg, #dceaff, #a8c9ff); }
