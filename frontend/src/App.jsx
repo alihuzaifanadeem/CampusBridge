@@ -26,7 +26,7 @@ function Protected({ children, allow, requireVerified = false }) {
 
 export default function App() {
   const [demoCover] = useState(() => restore('cb.demo.profileCover', {}))
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(() => restore('cb.user', null))
   const [token, setToken] = useState(localStorage.getItem('cb.token'))
   const [posts, setPosts] = useState(() => restore('cb.demo.posts', demoPosts))
   const [users, setUsers] = useState(() => restore('cb.demo.users', demoUsers))
@@ -63,7 +63,7 @@ export default function App() {
 
   useEffect(() => {
     const storedUser = localStorage.getItem('cb.user')
-    if (!token && storedUser) setUser(JSON.parse(storedUser))
+    if (storedUser && (!token || token === 'demo')) setUser(JSON.parse(storedUser))
     if (token && token !== 'demo') {
       request('/auth/me', {}, token).then(setUser).catch(() => { localStorage.removeItem('cb.token'); localStorage.removeItem('cb.user'); setToken(null); setUser(null) })
     }
