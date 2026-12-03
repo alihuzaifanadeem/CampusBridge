@@ -1,5 +1,8 @@
 /* Post composer and community requests */
-.back-button { padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }
+.profile-detail-page > .back-link { min-height: 38px; padding: 0 13px; border: 1px solid #d7e2f2; border-radius: 9px; background: #fff; color: #375b91; text-decoration: none; cursor: pointer; box-shadow: 0 2px 5px rgba(26, 49, 84, .04); transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.profile-detail-page > .back-link:hover { border-color: #b6cbef; background: #f1f6ff; color: #205bd2; box-shadow: 0 4px 11px rgba(35, 82, 160, .1); }
+.profile-detail-page > .back-link:active { transform: translateY(1px); }
+.profile-detail-page > .back-link:focus-visible { outline: 3px solid rgba(50, 112, 237, .28); outline-offset: 2px; }
 .create-page { max-width: 1040px; margin: 0 auto; }
 .create-top { display: grid; grid-template-columns: 1fr 2fr 1fr; align-items: center; gap: 12px; margin-bottom: 18px; }
 .brand-compact { display: flex; align-items: center; gap: 7px; color: #20314c; font-size: 12px; }
