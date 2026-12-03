@@ -73,7 +73,8 @@
 .request-list > .empty-state { margin: 18px 0; }
 .saved-page .post-list { max-width: 810px; }.saved-page > .page-heading { max-width: 810px; }
 .notification-list { padding: 0 17px; }
-.notification-item { display: flex; align-items: flex-start; gap: 11px; padding: 15px 0; border-bottom: 1px solid #eef1f5; }
+.notification-item { display: flex; align-items: flex-start; gap: 11px; padding: 15px 0; border-bottom: 1px solid #eef1f5; border-radius: 7px; cursor: pointer; transition: background .15s ease, padding .15s ease; }
+.notification-item:hover, .notification-item:focus-visible { background: #f4f7fd; outline: none; }
 .notification-item:last-child { border-bottom: 0; }
 .notification-icon { display: grid; place-items: center; width: 33px; height: 33px; flex: 0 0 auto; border-radius: 10px; background: #edf4ff; color: #2864e1; }
 .notification-item > div { flex: 1; }.notification-item > div strong { color: #35445d; font-size: 12px; }.notification-item p { margin: 4px 0; color: #6f7c91; font-size: 12px; line-height: 1.5; }.notification-item small { color: #9aa4b2; font-size: 12px; }
