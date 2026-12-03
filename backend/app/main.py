@@ -202,7 +202,8 @@ class GuidanceCreate(BaseModel):
 
 
 class RequestStatusUpdate(BaseModel):
-    status: Literal["approved", "declined", "rescheduled"]
+    status: Literal["approved", "declined", "rescheduled", "cancelled"] | None = None
+    requested_slot: str | None = Field(default=None, max_length=120)
 
 
 class CollaborationCreate(BaseModel):
@@ -705,11 +706,20 @@ def create_guidance(body: GuidanceCreate, db: Session = Depends(get_db), user: U
 
 
 @app.patch("/api/guidance-requests/{request_id}")
-def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = Depends(get_db), user: User = Depends(require_roles("faculty"))) -> dict[str, Any]:
+def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
     item = db.get(GuidanceRequest, request_id)
-    if not item or item.faculty_id != user.id:
+    if not item or (user.role == "faculty" and item.faculty_id != user.id) or (user.role == "student" and item.requester_id != user.id) or user.role not in {"faculty", "student"}:
         raise HTTPException(status_code=404, detail="Request not found.")
-    item.status = body.status
+    if user.role == "student":
+        if body.status == "cancelled" and item.status in {"pending", "rescheduled"}:
+            item.status = "cancelled"
+        elif body.requested_slot is not None and item.status == "rescheduled":
+            item.requested_slot = body.requested_slot.strip() or "Flexible"
+            item.status = "pending"
+        else:
+            raise HTTPException(status_code=400, detail="Only rescheduled requests can be updated by the student.")
+    elif body.status is not None:
+        item.status = body.status
     db.commit()
     db.refresh(item)
     return guidance_dict(item)
