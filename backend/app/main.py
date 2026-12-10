@@ -128,6 +128,11 @@ class AcademicProgressUpdate(BaseModel):
     total_credits: int | None = Field(default=None, ge=0, le=1000)
 
 
+class AnnualCompetition(BaseModel):
+    year: int = Field(ge=1900, le=datetime.now(timezone.utc).year, strict=True)
+    count: int = Field(ge=0, le=10000, strict=True)
+
+
 class ProfileUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     campus: str | None = Field(default=None, max_length=80)
@@ -149,6 +154,20 @@ class ProfileUpdate(BaseModel):
     response_time: str | None = Field(default=None, max_length=80)
     academic_progress: AcademicProgressUpdate | None = None
     athletics: dict[str, Any] | None = None
+
+    @field_validator("athletics")
+    @classmethod
+    def validate_annual_competitions(cls, value):
+        if value is None or "annual_competitions" not in value:
+            return value
+        records = value["annual_competitions"]
+        if not isinstance(records, list) or len(records) > 150:
+            raise ValueError("Enter at most 150 yearly participation records.")
+        annual = [AnnualCompetition.model_validate(item).model_dump() for item in records]
+        if len({item["year"] for item in annual}) != len(annual):
+            raise ValueError("Enter each participation year only once.")
+        return {**value, "annual_competitions": sorted(annual, key=lambda item: item["year"]),
+                "years_active": sum(item["count"] > 0 for item in annual)}
 
 
 class PostResource(BaseModel):

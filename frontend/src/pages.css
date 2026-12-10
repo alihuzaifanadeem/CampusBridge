@@ -495,3 +495,19 @@
   .settings-main .athlete-edit-section .setting-toggle input[type="checkbox"],
   .settings-main .athlete-edit-section .setting-toggle input[type="checkbox"]::before { transition: none; }
 }
+.annual-participation-editor { margin-top: 14px; padding-top: 20px; border-top: 1px solid #dce6fa; display: flex; flex-direction: column; gap: 14px; }
+.annual-participation-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.annual-participation-heading h3 { margin: 0 0 6px; color: #253b61; font-size: 16px; }
+.annual-participation-heading p, .annual-participation-empty { margin: 0; color: #687b98; line-height: 1.6; font-size: 14px; }
+.annual-participation-heading .button { flex-shrink: 0; }
+.annual-participation-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; padding: 14px; background: #fff; border: 1px solid #dce6fa; border-radius: 10px; }
+.annual-participation-row input { width: 100%; min-width: 0; }
+.annual-participation-empty { padding: 18px; background: #f5f8ff; border-radius: 10px; }
+.annual-participation-editor > small { color: #687b98; font-size: 13px; line-height: 1.6; }
+.athlete-year-chart { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(48px, 1fr); overflow-x: auto; }
+.athlete-year-track i { min-height: 0; }
+@media (max-width: 600px) {
+  .annual-participation-heading { flex-direction: column; }
+  .annual-participation-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .annual-participation-row > button { grid-column: 1 / -1; justify-self: end; }
+}
