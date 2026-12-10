@@ -439,3 +439,59 @@
 
 .profile-photo-controls { width: auto; justify-content: flex-end; }.athlete-edit-section .setting-toggle { border: 0; }.athlete-sports-editor { display: flex; flex-direction: column; gap: 10px; }.athlete-sport-edit-row { display: grid; grid-template-columns: minmax(130px, 1.5fr) repeat(4, minmax(75px, .65fr)); gap: 9px; align-items: end; padding: 12px; border: 1px solid #e2e9f3; border-radius: 9px; background: #fff; }.athlete-sport-edit-row label { display: flex; flex-direction: column; gap: 5px; color: #52617a; font-size: 12px; font-weight: 700; }.athlete-sport-edit-row input { min-width: 0; min-height: 38px; padding: 7px 9px; }.athlete-record-input { grid-column: 1 / -2; }.athlete-sport-edit-row > .text-button { justify-self: end; }.athlete-edit-section > .athlete-sports-editor > .button { align-self: flex-start; }
 @media (max-width: 760px) { .athlete-sport-edit-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }.athlete-record-input { grid-column: 1 / -1; }.athlete-sport-edit-row > .text-button { grid-column: 1 / -1; justify-self: start; } }
+.settings-main .athlete-edit-section .setting-toggle {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 20px;
+  border: 1px solid #dce6fa;
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  transition: background .18s ease, border-color .18s ease;
+}
+.settings-main .athlete-edit-section .setting-toggle:hover,
+.settings-main .athlete-edit-section .setting-toggle:focus-within {
+  background: #f0f5ff;
+  border-color: #98b6f5;
+}
+.settings-main .athlete-edit-section .setting-toggle > span { flex: 1; min-width: 0; gap: 4px; }
+.settings-main .athlete-edit-section .setting-toggle strong { color: #253b61; font-size: 15px; }
+.settings-main .athlete-edit-section .setting-toggle small { color: #687b98; font-size: 13px; }
+.settings-main .athlete-edit-section .setting-toggle input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid #94a3b8;
+  border-radius: 999px;
+  background: #94a3b8;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease;
+}
+.settings-main .athlete-edit-section .setting-toggle input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #17386933;
+  transition: transform .18s ease;
+}
+.settings-main .athlete-edit-section .setting-toggle input[type="checkbox"]:checked { background: #2563eb; border-color: #2563eb; }
+.settings-main .athlete-edit-section .setting-toggle input[type="checkbox"]:checked::before { transform: translateX(20px); }
+.settings-main .athlete-edit-section .setting-toggle input[type="checkbox"]:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .settings-main .athlete-edit-section .setting-toggle,
+  .settings-main .athlete-edit-section .setting-toggle input[type="checkbox"],
+  .settings-main .athlete-edit-section .setting-toggle input[type="checkbox"]::before { transition: none; }
+}
