@@ -279,6 +279,7 @@ def user_dict(user: User) -> dict[str, Any]:
         "email": user.email,
         "full_name": user.full_name,
         "profile_image_url": f"/api/users/{user.id}/avatar?v={user.profile_image_filename}" if user.profile_image_filename else None,
+        "profile_cover": profile_cover_dict(user),
         "role": user.role,
         "campus": user.campus,
         "department": user.department,
@@ -900,42 +901,34 @@ def reject_account_request(
     return {"status": "rejected"}
 
 
-@app.get("/api/profile-cover")
-def get_profile_cover(db: Session = Depends(get_db)) -> dict[str, Any]:
-    theme_setting = db.get(SiteSetting, "profile_cover_theme")
-    image_setting = db.get(SiteSetting, "profile_cover_image")
-    width_setting = db.get(SiteSetting, "profile_cover_width")
-    height_setting = db.get(SiteSetting, "profile_cover_height")
-    theme = theme_setting.value if theme_setting and theme_setting.value in {"blue", "violet", "teal", "sunset"} else "blue"
-    width = int(width_setting.value) if width_setting and width_setting.value.isdigit() else 1600
-    height = int(height_setting.value) if height_setting and height_setting.value.isdigit() else 177
-    image_version = int(image_setting.updated_at.timestamp() * 1_000_000) if image_setting else 0
+def profile_cover_dict(user: User) -> dict[str, Any]:
+    cover = user.profile_cover or {}
+    filename = cover.get("image_filename")
     return {
-        "theme": theme,
-        "width": width,
-        "height": height,
-        "image_url": f"/api/profile-cover/image?v={image_version}" if image_setting else None,
+        "theme": cover.get("theme", "blue"),
+        "width": cover.get("width", 1600),
+        "height": cover.get("height", 177),
+        "image_url": f"/api/users/{user.id}/cover?v={filename}" if filename else None,
     }
 
 
-@app.get("/api/profile-cover/image")
-def get_profile_cover_image(db: Session = Depends(get_db)) -> FileResponse:
-    setting = db.get(SiteSetting, "profile_cover_image")
-    if not setting or not setting.value:
-        raise HTTPException(status_code=404, detail="No shared profile cover image is configured.")
-    filename = setting.value
+@app.get("/api/users/{user_id}/cover")
+def get_profile_cover_image(user_id: int, db: Session = Depends(get_db)) -> FileResponse:
+    owner = db.get(User, user_id)
+    filename = (owner.profile_cover or {}).get("image_filename") if owner and owner.active else None
+    if not filename:
+        raise HTTPException(status_code=404, detail="No profile banner is configured.")
     extensions = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
-    extension = filename.rsplit(".", 1)[-1] if "." in filename else ""
-    stem = filename.rsplit(".", 1)[0] if "." in filename else ""
+    stem, _, extension = filename.rpartition(".")
     if len(stem) != 32 or any(char not in "0123456789abcdef" for char in stem) or extension not in extensions:
-        raise HTTPException(status_code=404, detail="The shared profile cover image is unavailable.")
+        raise HTTPException(status_code=404, detail="The profile banner is unavailable.")
     path = PROFILE_COVER_MEDIA_DIR / filename
     if not path.is_file():
-        raise HTTPException(status_code=404, detail="The shared profile cover image is unavailable.")
+        raise HTTPException(status_code=404, detail="The profile banner is unavailable.")
     return FileResponse(path, media_type=extensions[extension], headers={"Cache-Control": "public, max-age=3600"})
 
 
-@app.put("/api/admin/profile-cover")
+@app.put("/api/auth/me/profile-cover")
 async def update_profile_cover(
     theme: Literal["blue", "violet", "teal", "sunset"] = Form(...),
     width: int = Form(default=1600, ge=320, le=2400),
@@ -943,14 +936,11 @@ async def update_profile_cover(
     image: UploadFile | None = File(default=None),
     remove_image: bool = Form(default=False),
     db: Session = Depends(get_db),
-    actor: User = Depends(require_roles("admin", "system_admin")),
+    actor: User = Depends(current_user),
 ) -> dict[str, Any]:
     body = ProfileCoverUpdate(theme=theme, width=width, height=height)
-    old_image_setting = db.get(SiteSetting, "profile_cover_image")
-    old_filename = old_image_setting.value if old_image_setting else None
+    old_filename = (actor.profile_cover or {}).get("image_filename")
     new_filename = None
-    image_bytes = None
-
     if image is not None:
         image_bytes = await image.read(PROFILE_COVER_MAX_BYTES + 1)
         if not image_bytes:
@@ -969,23 +959,11 @@ async def update_profile_cover(
         PROFILE_COVER_MEDIA_DIR.mkdir(parents=True, exist_ok=True)
         (PROFILE_COVER_MEDIA_DIR / new_filename).write_bytes(image_bytes)
 
-    def save_setting(key: str, value: str) -> SiteSetting:
-        setting = db.get(SiteSetting, key)
-        if setting is None:
-            setting = SiteSetting(key=key, value=value)
-            db.add(setting)
-        else:
-            setting.value = value
-            setting.updated_at = datetime.now(timezone.utc)
-        return setting
 
-    save_setting("profile_cover_theme", body.theme)
-    save_setting("profile_cover_width", str(body.width))
-    save_setting("profile_cover_height", str(body.height))
-    if new_filename:
-        save_setting("profile_cover_image", new_filename)
-    elif remove_image and old_image_setting:
-        db.delete(old_image_setting)
+    actor.profile_cover = {
+        "theme": body.theme, "width": body.width, "height": body.height,
+        "image_filename": new_filename or (None if remove_image else old_filename),
+    }
     try:
         db.commit()
     except Exception:
@@ -993,17 +971,9 @@ async def update_profile_cover(
         if new_filename:
             (PROFILE_COVER_MEDIA_DIR / new_filename).unlink(missing_ok=True)
         raise
-
     if old_filename and (new_filename or remove_image):
         (PROFILE_COVER_MEDIA_DIR / old_filename).unlink(missing_ok=True)
-    image_setting = db.get(SiteSetting, "profile_cover_image")
-    image_version = int(image_setting.updated_at.timestamp() * 1_000_000) if image_setting else 0
-    return {
-        "theme": body.theme,
-        "width": body.width,
-        "height": body.height,
-        "image_url": f"/api/profile-cover/image?v={image_version}" if image_setting else None,
-    }
+    return profile_cover_dict(actor)
 
 
 @app.get("/api/admin/users")
@@ -1105,6 +1075,7 @@ def startup() -> None:
         connection.execute(text("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS student_id VARCHAR(80) NOT NULL DEFAULT ''"))
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image_filename VARCHAR(80) NOT NULL DEFAULT ''"))
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS athletics JSONB NOT NULL DEFAULT '{}'::jsonb"))
+        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_cover JSONB NOT NULL DEFAULT '{}'::jsonb"))
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS academic_progress JSONB NOT NULL DEFAULT '{}'::jsonb"))
     if os.getenv("SEED_DEMO_DATA", "true").lower() == "true":
         seed_demo_data()

@@ -75,12 +75,11 @@ function PageHeading({ eyebrow, title, description, action }) {
   return <div className="page-heading"><div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description && <p>{description}</p>}</div>{action && <div className="page-heading-action">{action}</div>}</div>
 }
 
-function SharedProfileCover({ className, label, compact = false, imageUrl, width, height }) {
-  const { profileCoverTheme, profileCoverImageUrl, profileCoverWidth, profileCoverHeight } = useCampusBridge()
-  const coverImage = imageUrl === undefined ? profileCoverImageUrl : imageUrl
-  const coverWidth = width === undefined ? profileCoverWidth : width
-  const coverHeight = compact ? 100 : height === undefined ? profileCoverHeight : height
-  return <div className={`${className} profile-cover-${profileCoverTheme}`} style={{ height: `${coverHeight}px`, '--shared-profile-cover-width': `${coverWidth}px` }}>
+function ProfileCover({ className, label, cover = {}, imageUrl, width, height }) {
+  const coverImage = imageUrl === undefined ? cover.image_url : imageUrl
+  const coverWidth = width ?? cover.width ?? 1600
+  const coverHeight = height ?? cover.height ?? 177
+  return <div className={`${className} profile-cover-${cover.theme || 'blue'}`} style={{ height: `${coverHeight}px`, '--shared-profile-cover-width': `${coverWidth}px` }}>
     {coverImage ? <img className="shared-profile-cover-image" src={coverImage} alt="" /> : <div className="cover-grid" />}
     <span>{label}</span>
   </div>
@@ -367,7 +366,7 @@ export function FacultyPage() {
   if (!faculty) return <div className="empty-state"><UsersRound size={28} /><strong>Faculty profile unavailable</strong><Link to="/directory">Return to the directory</Link></div>
   const submit = async event => { event.preventDefault(); try { const requested_slot = form.preferred_day === 'Flexible' ? 'Flexible' : `${form.preferred_day}${form.preferred_time ? ` · ${form.preferred_time}` : ''}`; await createGuidance({ topic: form.topic, message: form.message, requested_slot, faculty_id: faculty.id }); setRequestOpen(false); setForm({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' }) } catch {} }
   const isFaculty = user.role === 'faculty'
-  return <div className="profile-detail-page"><Link to={returnPath} className="back-link"><ArrowLeft size={16} />{returnLabel}</Link><div className="faculty-hero"><SharedProfileCover className="faculty-hero-cover" label="Faculty profile" /><div className="faculty-hero-main"><Avatar user={faculty} size="xl" /><div className="faculty-hero-copy"><div className="faculty-hero-name"><h1>{faculty.full_name}</h1>{faculty.verified && <span className="verified-chip"><BadgeCheck size={14} />Verified faculty</span>}</div><p>{faculty.designation || 'Faculty member'} · {faculty.department}</p><div className="tag-row">{faculty.expertise?.map(item => <span className="topic-tag" key={item}>{item}</span>)}</div></div><StatusPill status={faculty.availability} /></div></div>
+  return <div className="profile-detail-page"><Link to={returnPath} className="back-link"><ArrowLeft size={16} />{returnLabel}</Link><div className="faculty-hero"><ProfileCover cover={faculty.profile_cover} className="faculty-hero-cover" label="Faculty profile" /><div className="faculty-hero-main"><Avatar user={faculty} size="xl" /><div className="faculty-hero-copy"><div className="faculty-hero-name"><h1>{faculty.full_name}</h1>{faculty.verified && <span className="verified-chip"><BadgeCheck size={14} />Verified faculty</span>}</div><p>{faculty.designation || 'Faculty member'} · {faculty.department}</p><div className="tag-row">{faculty.expertise?.map(item => <span className="topic-tag" key={item}>{item}</span>)}</div></div><StatusPill status={faculty.availability} /></div></div>
     <div className="faculty-profile-grid"><div className="profile-main-column"><section className="panel profile-about"><SectionTitle icon={GraduationCap} title="Academic profile" /><p>{faculty.bio || 'Faculty profile information will be added by the member.'}</p><div className="credential-grid"><div><span>Qualifications</span><strong>{faculty.qualifications || 'Not provided'}</strong></div><div><span>Teaching experience</span><strong>{faculty.years_experience ? `${faculty.years_experience} years` : 'Not provided'}</strong></div><div><span>Department</span><strong>{faculty.department}</strong></div><div><span>Campus</span><strong>{faculty.campus}</strong></div></div></section>
       <section className="panel faculty-weekly-schedule"><SectionTitle icon={CalendarDays} title="Weekly semester schedule" />{(faculty.schedule || []).length ? <WeeklySchedule schedule={faculty.schedule} compact /> : <p className="muted-small">This faculty member has not published a schedule yet.</p>}</section>
       <section className="panel"><SectionTitle icon={FlaskConical} title="Research & expertise" /><div className="research-grid">{(faculty.expertise || []).map(item => <div className="research-card" key={item}><span className="research-symbol"><FlaskConical size={16} /></span><strong>{item}</strong><small>Research interest</small></div>)}</div></section></div>
@@ -491,7 +490,7 @@ export function PublicProfilePage() {
   return <div className="public-profile-page">
     <Link to="/" className="back-link"><ArrowLeft size={16} />Back to home feed</Link>
     <section className="public-profile-hero">
-      <SharedProfileCover className="public-profile-cover" label="CampusBridge · Academic community" />
+      <ProfileCover cover={profile.profile_cover} className="public-profile-cover" label="CampusBridge · Academic community" />
       <div className="public-profile-identity"><Avatar user={profile} size="xxl" /><div className="public-profile-heading"><h1>{profile.full_name}</h1><p>{subtitle}</p><div className="public-profile-tags"><RoleBadge user={profile} />{profile.verified && profile.role === 'faculty' && <span className="verified-chip"><BadgeCheck size={14} />Verified faculty</span>}</div></div></div>
     </section>
     <div className="public-profile-grid">
@@ -588,7 +587,7 @@ export function ProfilePage() {
   const savedCount = posts.filter(post => post.saved).length
   const shownPosts = activityTab === 'Saved discussions' ? posts.filter(post => post.saved) : activityTab === 'Research contributions' ? mine.filter(post => /research/i.test(post.category || '')) : activityTab === 'Activity history' ? posts.slice(0, 4) : mine
   const subtitle = user.role === 'student' ? [user.program, user.semester].filter(Boolean).join(' · ') || 'Student' : user.role === 'alumni' ? `Alumni${user.passing_year ? ` · Class of ${user.passing_year}` : ''}` : user.designation || labelRole(user.role)
-  return <div className="profile-page"><SharedProfileCover className="profile-cover" label="CampusBridge · Your academic journey" /><div className="profile-overlap"><Avatar user={user} size="xxl" /><div className="profile-identity"><div className="author-name-row"><h1>{user.full_name}</h1>{user.verified && user.role === 'faculty' && <BadgeCheck size={18} className="verified-icon" />}</div><p>{subtitle}</p><p className="profile-bio">{user.bio || 'Add a short introduction to help your university community connect with you.'}</p></div><Link className="button button-primary" to="/settings"><Settings size={15} />Edit profile</Link></div>
+  return <div className="profile-page"><ProfileCover cover={user.profile_cover} className="profile-cover" label="CampusBridge · Your academic journey" /><div className="profile-overlap"><Avatar user={user} size="xxl" /><div className="profile-identity"><div className="author-name-row"><h1>{user.full_name}</h1>{user.verified && user.role === 'faculty' && <BadgeCheck size={18} className="verified-icon" />}</div><p>{subtitle}</p><p className="profile-bio">{user.bio || 'Add a short introduction to help your university community connect with you.'}</p></div><Link className="button button-primary" to="/settings"><Settings size={15} />Edit profile</Link></div>
     <div className="profile-content-grid"><div className="profile-main-column"><section className="panel"><SectionTitle icon={GraduationCap} title={user.role === 'faculty' ? 'Professional information' : 'Academic information'} /><div className="credential-grid">{user.role === 'student' ? <><div><span>Degree program</span><strong>{user.program || 'Not provided'}</strong></div><div><span>Department</span><strong>{user.department || 'Not provided'}</strong></div><div><span>Current semester</span><strong>{user.semester || 'Not provided'}</strong></div><div><span>Campus</span><strong>{user.campus || 'Not provided'}</strong></div></> : <><div><span>Role</span><strong>{labelRole(user.role)}</strong></div><div><span>Department</span><strong>{user.department || 'Not provided'}</strong></div><div><span>Campus</span><strong>{user.campus || 'Not provided'}</strong></div><div><span>Academic standing</span><strong>{user.role === 'faculty' ? user.qualifications || 'Not provided' : user.passing_year ? `Class of ${user.passing_year}` : 'Not provided'}</strong></div></>}</div>{user.role === 'student' && !!user.expertise?.length && <div className="tag-row interest-tags">{user.expertise.map(item => <span className="topic-tag" key={item}>{item}</span>)}</div>}</section>
       {user.role === 'student' && <AcademicProgressPanel progress={user.academic_progress} />}
       {user.athletics?.university_representative && <AthleteAnalytics athlete={user.athletics} />}
@@ -634,6 +633,74 @@ export function NotificationsPage() {
   return <div className="notifications-page"><PageHeading eyebrow="Stay in the loop" title="Notifications" description="Updates about consultations, academic discussions, and collaboration." action={<button className="button button-secondary" onClick={() => setRead(true)}><Check size={15} />Mark all as read</button>} /><section className="panel notification-list">{items.map(item => <Link to={item.to} className="notification-item" key={item.key} onClick={() => setRead(true)}><span className="notification-icon"><item.icon size={17} /></span><div><strong>{item.title}</strong><p>{item.text}</p><small>{formatDate(item.time)}</small></div>{!read && <i className="notification-unread" />}</Link>)}</section></div>
 }
 
+function ProfileBannerEditor() {
+  const { user, notify, updateProfileCover } = useCampusBridge()
+  const profileCoverTheme = user.profile_cover?.theme || 'blue'
+  const profileCoverImageUrl = user.profile_cover?.image_url || null
+  const profileCoverWidth = user.profile_cover?.width || 1600
+  const profileCoverHeight = user.profile_cover?.height || 177
+  const [coverDraftTheme, setCoverDraftTheme] = useState(profileCoverTheme)
+  const [coverDraftWidth, setCoverDraftWidth] = useState(String(profileCoverWidth))
+  const [coverDraftHeight, setCoverDraftHeight] = useState(String(profileCoverHeight))
+  const [coverDraftImageFile, setCoverDraftImageFile] = useState(null)
+  const [coverDraftImageUrl, setCoverDraftImageUrl] = useState(profileCoverImageUrl)
+  const [coverRemoveImage, setCoverRemoveImage] = useState(false)
+  const [coverSaving, setCoverSaving] = useState(false)
+  const saveProfileCover = async () => {
+    const width = Number(coverDraftWidth)
+    const height = Number(coverDraftHeight)
+    if (!Number.isInteger(width) || width < 320 || width > 2400 || !Number.isInteger(height) || height < 100 || height > 500) {
+      notify('Set a width from 320 to 2400 px and a height from 100 to 500 px.', 'error')
+      return
+    }
+    setCoverSaving(true)
+    try { await updateProfileCover({ theme: coverDraftTheme, width, height, image: coverDraftImageFile, removeImage: coverRemoveImage }) } catch {} finally { setCoverSaving(false) }
+  }
+  const coverHasChanges = coverDraftTheme !== profileCoverTheme || Number(coverDraftWidth) !== profileCoverWidth || Number(coverDraftHeight) !== profileCoverHeight || Boolean(coverDraftImageFile) || coverRemoveImage
+  const selectCoverImage = event => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) { notify('Choose an image no larger than 2 MB.', 'error'); event.target.value = ''; return }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { notify('Choose a PNG, JPG, or WebP image.', 'error'); event.target.value = ''; return }
+    setCoverDraftImageFile(file)
+    setCoverDraftImageUrl(URL.createObjectURL(file))
+    setCoverRemoveImage(false)
+    event.target.value = ''
+  }
+  useEffect(() => {
+    setCoverDraftTheme(profileCoverTheme)
+    setCoverDraftWidth(String(profileCoverWidth))
+    setCoverDraftHeight(String(profileCoverHeight))
+    setCoverDraftImageFile(null)
+    setCoverDraftImageUrl(profileCoverImageUrl)
+    setCoverRemoveImage(false)
+  }, [profileCoverTheme, profileCoverImageUrl, profileCoverWidth, profileCoverHeight])
+  useEffect(() => () => { if (coverDraftImageUrl?.startsWith('blob:')) URL.revokeObjectURL(coverDraftImageUrl) }, [coverDraftImageUrl])
+  return (
+    <section className="academic-edit-section profile-banner-editor">
+      <div className="admin-toolbar"><div><h2>Profile banner</h2><p>Choose a background for your own profile. Other users keep their own banners.</p></div></div>
+      <div className="cover-editor-grid">
+        <div className="cover-editor-controls">
+          <div className="cover-theme-grid" role="group" aria-label="Choose your profile background">
+            {profileCoverOptions.map(({ theme, label }) => <button type="button" key={theme} className={`cover-theme-choice ${coverDraftTheme === theme ? 'cover-theme-selected' : ''}`} aria-pressed={coverDraftTheme === theme} onClick={() => setCoverDraftTheme(theme)}><span className={`cover-theme-swatch profile-cover-${theme}`} /><span className="cover-theme-label">{label}</span></button>)}
+          </div>
+          <label className="cover-upload-field">Cover image <input type="file" accept="image/png,image/jpeg,image/webp" onChange={selectCoverImage} /><small>PNG, JPG, or WebP · up to 2 MB. Recommended image size: 1600 × 300 px.</small></label>
+          <div className="cover-size-fields">
+            <label>Width (px)<input type="number" min="320" max="2400" step="1" value={coverDraftWidth} onChange={event => setCoverDraftWidth(event.target.value)} /></label>
+            <label>Height (px)<input type="number" min="100" max="500" step="1" value={coverDraftHeight} onChange={event => setCoverDraftHeight(event.target.value)} /></label>
+          </div>
+          {coverDraftImageUrl && <button type="button" className="text-button text-danger cover-remove-button" onClick={() => { setCoverDraftImageFile(null); setCoverDraftImageUrl(null); setCoverRemoveImage(Boolean(profileCoverImageUrl)) }}>Remove uploaded image</button>}
+        </div>
+        <div className="cover-theme-preview-wrap">
+          <ProfileCover cover={{ theme: coverDraftTheme }} className="profile-cover admin-cover-preview" label="CampusBridge · Your academic journey" imageUrl={coverDraftImageUrl} width={Number(coverDraftWidth) || profileCoverWidth} height={Math.min(Number(coverDraftHeight) || profileCoverHeight, 180)} />
+          <span className="cover-size-caption">Displays up to {coverDraftWidth || '—'} × {coverDraftHeight || '—'} px</span>
+          <button type="button" className="button button-primary" onClick={saveProfileCover} disabled={coverSaving || !coverHasChanges}><Check size={15} />{coverSaving ? 'Saving…' : 'Save banner'}</button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export function SettingsPage() {
   const { user, updateProfile, updateProfilePhoto, notify } = useCampusBridge()
   const [form, setForm] = useState({ full_name: user.full_name || '', campus: user.campus || 'Main Campus', department: user.department || '', bio: user.bio || '', program: user.program || '', semester: user.semester || '', passing_year: user.passing_year || '', expertise: (user.expertise || []).join(', ') })
@@ -671,7 +738,7 @@ export function SettingsPage() {
     try { await updateProfilePhoto(null, true) } catch {} finally { setPhotoBusy(false) }
   }
 const save = async event => { event.preventDefault(); if (new Set(annualForm.map(row => Number(row.year))).size !== annualForm.length) { notify('Enter each participation year only once.', 'error'); return } setSaving(true); try { await updateProfile({ ...form, expertise: form.expertise.split(',').map(item => item.trim()).filter(Boolean), ...(user.role === 'student' ? { academic_progress: Object.fromEntries(Object.entries(academicForm).map(([key, value]) => [key, value === '' ? null : Number(value)])), athletics: { ...user.athletics, annual_competitions: annualForm.map(row => ({ year: Number(row.year), count: Number(row.count) })).sort((a, b) => a.year - b.year), years_active: annualForm.filter(row => Number(row.count) > 0).length, university_representative: athleteEnabled, sports: athleteEnabled ? sportsForm.filter(sport => sport.name.trim()).map(sport => ({ name: sport.name.trim(), competitions: Number(sport.competitions) || 0, medals: { gold: Number(sport.medals.gold) || 0, silver: Number(sport.medals.silver) || 0, bronze: Number(sport.medals.bronze) || 0 }, record: sport.record.trim() })) : (user.athletics?.sports || []) } } : {}) }) } catch {} finally { setSaving(false) } }
-  return <div className="settings-page"><PageHeading eyebrow="Account preferences" title="Profile settings" description="Keep your academic identity and contact information up to date." /><form className="settings-grid" onSubmit={save}><section className="panel settings-main"><SectionTitle icon={UsersRound} title="Public profile" /><div className="settings-avatar"><Avatar user={photoPreview ? { ...user, profile_image_url: photoPreview } : user} size="lg" /><div className="settings-avatar-copy"><strong>{user.full_name}</strong><small><RoleBadge user={user} /></small><small className="profile-photo-hint">PNG, JPG, or WebP · maximum 10 MB.</small></div><div className="settings-avatar-actions"><div className="profile-photo-controls"><label className="button button-secondary button-small profile-photo-picker"><Camera size={13} />Choose photo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={selectProfilePhoto} aria-label="Choose a profile photo" /></label>{photoFile && <><button type="button" className="button button-primary button-small" onClick={savePhoto} disabled={photoBusy}>{photoBusy ? 'Uploading…' : 'Upload photo'}</button><button type="button" className="text-button" onClick={() => setPhotoFile(null)} disabled={photoBusy}>Cancel</button></>}{user.profile_image_url && !photoFile && <button type="button" className="text-button text-danger" onClick={removePhoto} disabled={photoBusy}>{photoBusy ? 'Removing…' : 'Remove photo'}</button>}</div></div></div><div className="stack-form"><label>Full name<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label><label>University email<input value={user.email} readOnly /><small>Contact an administrator to change your university email.</small></label><label>Campus<select value={form.campus} onChange={e => setForm({ ...form, campus: e.target.value })}>{campuses.filter(item => item !== 'All Campuses').map(item => <option key={item}>{item}</option>)}</select></label><label>Department<input value={form.department} onChange={e => setForm({ ...form, department: e.target.value })} placeholder="Your department" /></label>{user.role === 'student' && <><label>Degree program<input value={form.program} onChange={e => setForm({ ...form, program: e.target.value })} /></label><label>Current semester<input value={form.semester} onChange={e => setForm({ ...form, semester: e.target.value })} placeholder="Semester 7" /></label></>}{user.role === 'alumni' && <label>Passing year<input value={form.passing_year} onChange={e => setForm({ ...form, passing_year: e.target.value })} /></label>}<label>About you<textarea rows="5" maxLength={600} value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })} placeholder="Share your academic interests and what you are looking to connect about…" /></label><label>Skills and research interests<input value={form.expertise} onChange={e => setForm({ ...form, expertise: e.target.value })} placeholder="Machine Learning, Data Science" /><small>Separate interests with commas.</small></label></div>{user.role === 'student' && <section className="academic-edit-section"><div><strong>Academic progress</strong><small>Enter figures from your latest unofficial transcript. Saving updates this semester’s record; update it after each semester.</small></div><div className="academic-edit-grid"><label>Current CGPA<input type="number" min="0" max="10" step="0.01" value={academicForm.current_cgpa} onChange={e => setAcademicForm({ ...academicForm, current_cgpa: e.target.value })} placeholder="0.00" /></label><label>Credits completed<input type="number" min="0" max="1000" step="1" value={academicForm.credits_completed} onChange={e => setAcademicForm({ ...academicForm, credits_completed: e.target.value })} placeholder="0" /></label><label>Total degree credits<input type="number" min="0" max="1000" step="1" value={academicForm.total_credits} onChange={e => setAcademicForm({ ...academicForm, total_credits: e.target.value })} placeholder="0" /></label></div></section>}<section className="academic-edit-section athlete-edit-section"><div><strong>Sports participation</strong><small>Enable this only if you represent your university. Enter your sports; competition and medal counts start at zero and can be updated as records are earned.</small></div><label className="setting-toggle"><span><strong>University athlete</strong><small>Display sports analytics on your profile</small></span><input type="checkbox" checked={athleteEnabled} onChange={e => setAthleteEnabled(e.target.checked)} /></label>{athleteEnabled && <div className="athlete-sports-editor">{sportsForm.map((sport, index) => <div className="athlete-sport-edit-row" key={index}><label>Sport<input value={sport.name} onChange={e => updateSport(index, 'name', e.target.value)} placeholder="Swimming" /></label><label>Competitions<input type="number" min="0" value={sport.competitions} onChange={e => updateSport(index, 'competitions', e.target.value)} /></label>{['gold', 'silver', 'bronze'].map(medal => <label key={medal}>{medal[0].toUpperCase() + medal.slice(1)} medals<input type="number" min="0" value={sport.medals[medal]} onChange={e => updateSportMedal(index, medal, e.target.value)} /></label>)}<label className="athlete-record-input">Competition / performance record<input value={sport.record} onChange={e => updateSport(index, 'record', e.target.value)} placeholder="Event, result, or personal best" /></label><button type="button" className="text-button text-danger" onClick={() => setSportsForm(rows => rows.filter((_, row) => row !== index))}>Remove sport</button></div>)}<button type="button" className="button button-secondary button-small" onClick={() => setSportsForm(rows => [...rows, { name: '', competitions: 0, medals: { gold: 0, silver: 0, bronze: 0 }, record: '' }])}><Plus size={14} />Add sport</button><AnnualParticipationEditor rows={annualForm} onChange={setAnnualForm} /></div>}</section><div className="settings-actions"><button className="button button-primary" disabled={saving}><Check size={15} />{saving ? 'Saving…' : 'Save changes'}</button></div></section>
+  return <div className="settings-page"><PageHeading eyebrow="Account preferences" title="Profile settings" description="Keep your academic identity and contact information up to date." /><form className="settings-grid" onSubmit={save}><section className="panel settings-main"><SectionTitle icon={UsersRound} title="Public profile" /><div className="settings-avatar"><Avatar user={photoPreview ? { ...user, profile_image_url: photoPreview } : user} size="lg" /><div className="settings-avatar-copy"><strong>{user.full_name}</strong><small><RoleBadge user={user} /></small><small className="profile-photo-hint">PNG, JPG, or WebP · maximum 10 MB.</small></div><div className="settings-avatar-actions"><div className="profile-photo-controls"><label className="button button-secondary button-small profile-photo-picker"><Camera size={13} />Choose photo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={selectProfilePhoto} aria-label="Choose a profile photo" /></label>{photoFile && <><button type="button" className="button button-primary button-small" onClick={savePhoto} disabled={photoBusy}>{photoBusy ? 'Uploading…' : 'Upload photo'}</button><button type="button" className="text-button" onClick={() => setPhotoFile(null)} disabled={photoBusy}>Cancel</button></>}{user.profile_image_url && !photoFile && <button type="button" className="text-button text-danger" onClick={removePhoto} disabled={photoBusy}>{photoBusy ? 'Removing…' : 'Remove photo'}</button>}</div></div></div><div className="stack-form"><label>Full name<input required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} /></label><label>University email<input value={user.email} readOnly /><small>Contact an administrator to change your university email.</small></label><label>Campus<select value={form.campus} onChange={e => setForm({ ...form, campus: e.target.value })}>{campuses.filter(item => item !== 'All Campuses').map(item => <option key={item}>{item}</option>)}</select></label><label>Department<input value={form.department} onChange={e => setForm({ ...form, department: e.target.value })} placeholder="Your department" /></label>{user.role === 'student' && <><label>Degree program<input value={form.program} onChange={e => setForm({ ...form, program: e.target.value })} /></label><label>Current semester<input value={form.semester} onChange={e => setForm({ ...form, semester: e.target.value })} placeholder="Semester 7" /></label></>}{user.role === 'alumni' && <label>Passing year<input value={form.passing_year} onChange={e => setForm({ ...form, passing_year: e.target.value })} /></label>}<label>About you<textarea rows="5" maxLength={600} value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })} placeholder="Share your academic interests and what you are looking to connect about…" /></label><label>Skills and research interests<input value={form.expertise} onChange={e => setForm({ ...form, expertise: e.target.value })} placeholder="Machine Learning, Data Science" /><small>Separate interests with commas.</small></label></div>{user.role === 'student' && <section className="academic-edit-section"><div><strong>Academic progress</strong><small>Enter figures from your latest unofficial transcript. Saving updates this semester’s record; update it after each semester.</small></div><div className="academic-edit-grid"><label>Current CGPA<input type="number" min="0" max="10" step="0.01" value={academicForm.current_cgpa} onChange={e => setAcademicForm({ ...academicForm, current_cgpa: e.target.value })} placeholder="0.00" /></label><label>Credits completed<input type="number" min="0" max="1000" step="1" value={academicForm.credits_completed} onChange={e => setAcademicForm({ ...academicForm, credits_completed: e.target.value })} placeholder="0" /></label><label>Total degree credits<input type="number" min="0" max="1000" step="1" value={academicForm.total_credits} onChange={e => setAcademicForm({ ...academicForm, total_credits: e.target.value })} placeholder="0" /></label></div></section>}<section className="academic-edit-section athlete-edit-section"><div><strong>Sports participation</strong><small>Enable this only if you represent your university. Enter your sports; competition and medal counts start at zero and can be updated as records are earned.</small></div><label className="setting-toggle"><span><strong>University athlete</strong><small>Display sports analytics on your profile</small></span><input type="checkbox" checked={athleteEnabled} onChange={e => setAthleteEnabled(e.target.checked)} /></label>{athleteEnabled && <div className="athlete-sports-editor">{sportsForm.map((sport, index) => <div className="athlete-sport-edit-row" key={index}><label>Sport<input value={sport.name} onChange={e => updateSport(index, 'name', e.target.value)} placeholder="Swimming" /></label><label>Competitions<input type="number" min="0" value={sport.competitions} onChange={e => updateSport(index, 'competitions', e.target.value)} /></label>{['gold', 'silver', 'bronze'].map(medal => <label key={medal}>{medal[0].toUpperCase() + medal.slice(1)} medals<input type="number" min="0" value={sport.medals[medal]} onChange={e => updateSportMedal(index, medal, e.target.value)} /></label>)}<label className="athlete-record-input">Competition / performance record<input value={sport.record} onChange={e => updateSport(index, 'record', e.target.value)} placeholder="Event, result, or personal best" /></label><button type="button" className="text-button text-danger" onClick={() => setSportsForm(rows => rows.filter((_, row) => row !== index))}>Remove sport</button></div>)}<button type="button" className="button button-secondary button-small" onClick={() => setSportsForm(rows => [...rows, { name: '', competitions: 0, medals: { gold: 0, silver: 0, bronze: 0 }, record: '' }])}><Plus size={14} />Add sport</button><AnnualParticipationEditor rows={annualForm} onChange={setAnnualForm} /></div>}</section><ProfileBannerEditor /><div className="settings-actions"><button className="button button-primary" disabled={saving}><Check size={15} />{saving ? 'Saving…' : 'Save changes'}</button></div></section>
       <aside className="settings-side"><section className="panel"><SectionTitle icon={ShieldCheck} title="Account security" /><p className="muted-small">Your password is stored as a salted hash. Signed-in sessions expire after 24 hours.</p><div className="security-row"><span>Account role</span><strong>{labelRole(user.role)}</strong></div><div className="security-row"><span>Account status</span><strong className="status-ok">Active</strong></div>{user.role === 'faculty' && <div className="security-row"><span>Faculty profile</span><strong className={user.verified ? 'status-ok' : 'status-pending'}>{user.verified ? 'Verified' : 'Pending review'}</strong></div>}</section><section className="panel"><SectionTitle icon={Bell} title="Notifications" /><label className="setting-toggle"><span><strong>Consultation updates</strong><small>When a request is approved or rescheduled</small></span><input type="checkbox" defaultChecked /></label><label className="setting-toggle"><span><strong>Discussion activity</strong><small>Comments on your academic posts</small></span><input type="checkbox" defaultChecked /></label></section></aside></form></div>
 }
 
@@ -749,18 +816,11 @@ export function CollaborationPage() {
 }
 
 export function AdminPage() {
-  const { user, token, isLive, users, posts, setPosts, setUsers, notify, profileCoverTheme, profileCoverImageUrl, profileCoverWidth, profileCoverHeight, updateProfileCover } = useCampusBridge()
+  const { user, token, isLive, users, posts, setPosts, setUsers, notify } = useCampusBridge()
   const [search, setSearch] = useState('')
   const [overview, setOverview] = useState({ users: users.length, students: users.filter(item => item.role === 'student').length, faculty: users.filter(item => item.role === 'faculty').length, pending_faculty: users.filter(item => item.role === 'faculty' && !item.verified).length, posts: posts.length, pending_requests: 1 })
   const [adminUsers, setAdminUsers] = useState(users)
   const [tab, setTab] = useState('Users')
-  const [coverDraftTheme, setCoverDraftTheme] = useState(profileCoverTheme)
-  const [coverDraftWidth, setCoverDraftWidth] = useState(String(profileCoverWidth))
-  const [coverDraftHeight, setCoverDraftHeight] = useState(String(profileCoverHeight))
-  const [coverDraftImageFile, setCoverDraftImageFile] = useState(null)
-  const [coverDraftImageUrl, setCoverDraftImageUrl] = useState(profileCoverImageUrl)
-  const [coverRemoveImage, setCoverRemoveImage] = useState(false)
-  const [coverSaving, setCoverSaving] = useState(false)
   const loadAdmin = async () => {
     if (!isLive) return
     try { const [stats, records] = await Promise.all([request('/admin/overview', {}, token), request(`/admin/users?q=${encodeURIComponent(search)}`, {}, token)]); setOverview(stats); setAdminUsers(records) } catch (error) { notify(error.message, 'error') }
@@ -773,36 +833,6 @@ export function AdminPage() {
     if (isLive) { try { await request(`/admin/posts/${post.id}`, { method: 'DELETE' }, token); setPosts(items => items.filter(item => item.id !== post.id)); notify('Post removed.') } catch (error) { notify(error.message, 'error') }; return }
     setPosts(items => items.filter(item => item.id !== post.id)); notify('Post removed from demo feed.')
   }
-  const saveProfileCover = async () => {
-    const width = Number(coverDraftWidth)
-    const height = Number(coverDraftHeight)
-    if (!Number.isInteger(width) || width < 320 || width > 2400 || !Number.isInteger(height) || height < 100 || height > 500) {
-      notify('Set a width from 320 to 2400 px and a height from 100 to 500 px.', 'error')
-      return
-    }
-    setCoverSaving(true)
-    try { await updateProfileCover({ theme: coverDraftTheme, width, height, image: coverDraftImageFile, removeImage: coverRemoveImage }) } catch {} finally { setCoverSaving(false) }
-  }
-  const coverHasChanges = coverDraftTheme !== profileCoverTheme || Number(coverDraftWidth) !== profileCoverWidth || Number(coverDraftHeight) !== profileCoverHeight || Boolean(coverDraftImageFile) || coverRemoveImage
-  const selectCoverImage = event => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (file.size > 2 * 1024 * 1024) { notify('Choose an image no larger than 2 MB.', 'error'); event.target.value = ''; return }
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { notify('Choose a PNG, JPG, or WebP image.', 'error'); event.target.value = ''; return }
-    setCoverDraftImageFile(file)
-    setCoverDraftImageUrl(URL.createObjectURL(file))
-    setCoverRemoveImage(false)
-    event.target.value = ''
-  }
-  useEffect(() => {
-    setCoverDraftTheme(profileCoverTheme)
-    setCoverDraftWidth(String(profileCoverWidth))
-    setCoverDraftHeight(String(profileCoverHeight))
-    setCoverDraftImageFile(null)
-    setCoverDraftImageUrl(profileCoverImageUrl)
-    setCoverRemoveImage(false)
-  }, [profileCoverTheme, profileCoverImageUrl, profileCoverWidth, profileCoverHeight])
-  useEffect(() => () => { if (coverDraftImageUrl?.startsWith('blob:')) URL.revokeObjectURL(coverDraftImageUrl) }, [coverDraftImageUrl])
   useEffect(() => { if (isLive) loadAdmin(); else { setAdminUsers(users); setOverview({ users: users.length, students: users.filter(item => item.role === 'student').length, faculty: users.filter(item => item.role === 'faculty').length, pending_faculty: users.filter(item => item.role === 'faculty' && !item.verified).length, posts: posts.length, pending_requests: 1 }) } }, [isLive, token])
   return <div className="admin-page"><PageHeading eyebrow="Platform management" title={user.role === 'system_admin' ? 'System administration' : 'Admin console'} description="Review accounts, verify faculty profiles, and moderate academic content." action={<button className="button button-secondary" onClick={loadAdmin}><Activity size={15} />Refresh overview</button>} />
     <div className="admin-metrics"><Metric icon={UsersRound} value={overview.users} label="Total accounts" tone="blue" /><Metric icon={GraduationCap} value={overview.students} label="Students" tone="violet" /><Metric icon={BriefcaseBusiness} value={overview.faculty} label="Faculty" tone="green" /><Metric icon={Clock3} value={overview.pending_faculty} label="Faculty pending review" tone="amber" /></div>
@@ -812,26 +842,6 @@ export function AdminPage() {
       </div>
     </section>
     {tab === 'Signup requests' && <section className="panel signup-review-panel"><SignupRequestsPanel isLive={isLive} token={token} notify={notify} onApproved={loadAdmin} /></section>}
-    <section className="panel profile-cover-admin-panel">
-      <div className="admin-toolbar"><div><h2>Shared profile background</h2><p>Upload a shared image and set its display width and height for student, faculty, and alumni profiles. Only admins can change it.</p></div></div>
-      <div className="cover-editor-grid">
-        <div className="cover-editor-controls">
-          <div className="cover-theme-grid" role="group" aria-label="Choose a shared profile background">
-            {profileCoverOptions.map(({ theme, label }) => <button type="button" key={theme} className={`cover-theme-choice ${coverDraftTheme === theme ? 'cover-theme-selected' : ''}`} aria-pressed={coverDraftTheme === theme} onClick={() => setCoverDraftTheme(theme)}><span className={`cover-theme-swatch profile-cover-${theme}`} /><span className="cover-theme-label">{label}</span></button>)}
-          </div>
-          <label className="cover-upload-field">Cover image <input type="file" accept="image/png,image/jpeg,image/webp" onChange={selectCoverImage} /><small>PNG, JPG, or WebP · up to 2 MB</small></label>
-          <div className="cover-size-fields">
-            <label>Width (px)<input type="number" min="320" max="2400" step="1" value={coverDraftWidth} onChange={event => setCoverDraftWidth(event.target.value)} /></label>
-            <label>Height (px)<input type="number" min="100" max="500" step="1" value={coverDraftHeight} onChange={event => setCoverDraftHeight(event.target.value)} /></label>
-          </div>
-          {coverDraftImageUrl && <button type="button" className="text-button text-danger cover-remove-button" onClick={() => { setCoverDraftImageFile(null); setCoverDraftImageUrl(null); setCoverRemoveImage(Boolean(profileCoverImageUrl)) }}>Remove uploaded image</button>}
-        </div>
-        <div className="cover-theme-preview-wrap">
-          <SharedProfileCover className="profile-cover admin-cover-preview" label="CampusBridge · Your academic journey" imageUrl={coverDraftImageUrl} width={Number(coverDraftWidth) || profileCoverWidth} height={Math.min(Number(coverDraftHeight) || profileCoverHeight, 180)} />
-          <span className="cover-size-caption">Displays up to {coverDraftWidth || '—'} × {coverDraftHeight || '—'} px</span>
-          <button className="button button-primary" onClick={saveProfileCover} disabled={coverSaving || !coverHasChanges}><Check size={15} />{coverSaving ? 'Saving…' : 'Save shared background'}</button>
-        </div>
-      </div>
-    </section>
+
   </div>
 }

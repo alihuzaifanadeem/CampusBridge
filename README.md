@@ -71,8 +71,8 @@ The sign-in page also has one-click demo entry. Demo mode stores sample changes 
 - Student consultation requests and faculty approval, decline, and reschedule actions.
 - Faculty availability, weekly schedule blocks, and a student-facing profile preview.
 - Faculty-only cross-department collaboration requests and responses.
-- Admin account management, signup approval/rejection, faculty verification, account activation controls, post moderation, and an admin-only shared profile cover setting.
-- Admins can upload a PNG, JPG, or WebP shared profile cover (up to 2 MB) and set its display width (320–2400 px) and height (100–500 px); image files persist in `campusbridge-media` and cover settings in PostgreSQL.
+- Admin account management, signup approval/rejection, faculty verification, account activation controls, and post moderation.
+- Each user can edit their own banner in **Profile settings → Profile banner**: choose a theme or upload a PNG, JPG, or WebP image (up to 2 MB; recommended 1600 × 300 px), set display width (320–2400 px) and height (100–500 px), then select **Save banner**. Images persist in `campusbridge-media` and each account's settings in PostgreSQL `users.profile_cover`. The authenticated `/api/auth/me/profile-cover` endpoint changes only the signed-in user's banner; the former admin shared-banner endpoint is removed.
 - Each signed-in user can upload or remove their own PNG, JPG, or WebP profile photo (up to 10 MB); photos appear on avatars throughout the app and persist in `campusbridge-media`.
 - Role-specific sidebar navigation in a fixed-height, independently scrollable sidebar.
 

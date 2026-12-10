@@ -25,7 +25,6 @@ function Protected({ children, allow, requireVerified = false }) {
 }
 
 export default function App() {
-  const [demoCover] = useState(() => restore('cb.demo.profileCover', {}))
   const [user, setUser] = useState(() => restore('cb.user', null))
   const [token, setToken] = useState(localStorage.getItem('cb.token'))
   const [posts, setPosts] = useState(() => restore('cb.demo.posts', demoPosts))
@@ -35,10 +34,6 @@ export default function App() {
   const [toast, setToast] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [feedRefreshing, setFeedRefreshing] = useState(false)
-  const [profileCoverTheme, setProfileCoverTheme] = useState(() => demoCover.theme || localStorage.getItem('cb.demo.profileCoverTheme') || 'blue')
-  const [profileCoverImageUrl, setProfileCoverImageUrl] = useState(() => demoCover.imageUrl || null)
-  const [profileCoverWidth, setProfileCoverWidth] = useState(() => Number(demoCover.width) || 1600)
-  const [profileCoverHeight, setProfileCoverHeight] = useState(() => Number(demoCover.height) || 177)
   const isLive = Boolean(token && token !== 'demo')
 
   const notify = useCallback((message, kind = 'success') => {
@@ -70,25 +65,6 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!isLive || !user) {
-      if (!isLive) {
-        const savedCover = restore('cb.demo.profileCover', {})
-        setProfileCoverTheme(savedCover.theme || localStorage.getItem('cb.demo.profileCoverTheme') || 'blue')
-        setProfileCoverImageUrl(savedCover.imageUrl || null)
-        setProfileCoverWidth(Number(savedCover.width) || 1600)
-        setProfileCoverHeight(Number(savedCover.height) || 177)
-      }
-      return
-    }
-    request('/profile-cover', {}, token).then(data => {
-      setProfileCoverTheme(data.theme || 'blue')
-      setProfileCoverImageUrl(data.image_url || null)
-      setProfileCoverWidth(Number(data.width) || 1600)
-      setProfileCoverHeight(Number(data.height) || 177)
-    }).catch(() => {})
-  }, [isLive, token, user?.id])
-
-  useEffect(() => {
     if (!user || !isLive) return
     let cancelled = false
     const load = async () => {
@@ -115,6 +91,7 @@ export default function App() {
   }, [isLive, posts, users, guidance, collaborations])
 
   const login = (nextUser, nextToken = null) => {
+    if (!nextToken || nextToken === 'demo') nextUser = { ...nextUser, profile_cover: restore(`cb.demo.profileCover.${nextUser.id}`, nextUser.profile_cover || {}) }
     setUser(nextUser)
     if (nextToken) setPosts([])
     else {
@@ -249,40 +226,34 @@ export default function App() {
   }, [isLive, token, user, notify])
 
   const updateProfileCover = async ({ theme, width, height, image, removeImage }) => {
-    if (!['blue', 'violet', 'teal', 'sunset'].includes(theme)) throw new Error('Choose a supported profile background.')
-    if (isLive) {
-      try {
+    try {
+      let cover
+      if (isLive) {
         const body = new FormData()
         body.append('theme', theme)
         body.append('width', String(width))
         body.append('height', String(height))
         body.append('remove_image', String(Boolean(removeImage)))
         if (image) body.append('image', image)
-        const updated = await putForm('/admin/profile-cover', body, token)
-        setProfileCoverTheme(updated.theme)
-        setProfileCoverImageUrl(updated.image_url || null)
-        setProfileCoverWidth(Number(updated.width) || 1600)
-        setProfileCoverHeight(Number(updated.height) || 177)
-        notify('Shared profile background updated for all users.')
-        return updated
-      } catch (error) {
-        notify(error.message, 'error')
-        throw error
+        cover = await putForm('/auth/me/profile-cover', body, token)
+      } else {
+        cover = { theme, width: Number(width), height: Number(height),
+          image_url: image ? await fileToDataUrl(image) : removeImage ? null : user.profile_cover?.image_url || null }
+        localStorage.setItem(`cb.demo.profileCover.${user.id}`, JSON.stringify(cover))
       }
+      const updated = { ...user, profile_cover: cover }
+      setUser(updated)
+      localStorage.setItem('cb.user', JSON.stringify(updated))
+      setUsers(items => items.map(person => person.id === user.id ? updated : person))
+      notify('Your profile banner has been updated.')
+      return cover
+    } catch (error) {
+      notify(error.message, 'error')
+      throw error
     }
-    const imageUrl = image ? await fileToDataUrl(image) : removeImage ? null : profileCoverImageUrl
-    const updated = { theme, width: Number(width), height: Number(height), imageUrl }
-    localStorage.setItem('cb.demo.profileCover', JSON.stringify(updated))
-    localStorage.setItem('cb.demo.profileCoverTheme', theme)
-    setProfileCoverTheme(theme)
-    setProfileCoverImageUrl(imageUrl)
-    setProfileCoverWidth(updated.width)
-    setProfileCoverHeight(updated.height)
-    notify('Shared profile background updated for this demo session.')
-    return updated
   }
 
-  const value = useMemo(() => ({ user, token, isLive, posts, setPosts, users, guidance, collaborations, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, feedRefreshing, refreshFeed, profileCoverTheme, profileCoverImageUrl, profileCoverWidth, profileCoverHeight, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, posts, users, guidance, collaborations, toast, searchQuery, feedRefreshing, refreshFeed, notify, profileCoverTheme, profileCoverImageUrl, profileCoverWidth, profileCoverHeight, updateProfileCover, updateProfilePhoto])
+  const value = useMemo(() => ({ user, token, isLive, posts, setPosts, users, guidance, collaborations, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, posts, users, guidance, collaborations, toast, searchQuery, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
 
   return <Context.Provider value={value}>
     <Routes>

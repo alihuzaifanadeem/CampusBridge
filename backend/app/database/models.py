@@ -18,6 +18,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(120))
     profile_image_filename: Mapped[str] = mapped_column(String(80), default="")
+    profile_cover: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     role: Mapped[str] = mapped_column(String(24), index=True)
     campus: Mapped[str] = mapped_column(String(80), default="Main Campus")
     department: Mapped[str] = mapped_column(String(120), default="")

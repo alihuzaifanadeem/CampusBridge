@@ -511,3 +511,12 @@
   .annual-participation-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .annual-participation-row > button { grid-column: 1 / -1; justify-self: end; }
 }
+.profile-banner-editor .admin-toolbar { display: block; width: 100%; padding: 0; text-align: left; }
+.profile-banner-editor h2 { margin: 0 0 6px; font-size: 17px; color: #253b61; }
+.profile-banner-editor .admin-toolbar p { margin: 0; color: #687b98; line-height: 1.6; }
+.profile-banner-editor .cover-editor-grid { grid-template-columns: 1fr; }
+.profile-banner-editor .cover-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.profile-banner-editor .cover-theme-choice { flex-direction: column; align-items: stretch; }
+.profile-banner-editor .cover-theme-swatch { flex-basis: auto; }
+.profile-banner-editor .cover-theme-preview-wrap { width: 100%; }
+@media (max-width: 600px) { .profile-banner-editor .cover-theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
