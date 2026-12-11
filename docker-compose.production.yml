@@ -1,0 +1,67 @@
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: campusbridge
+      POSTGRES_USER: campusbridge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing database secret}
+    volumes:
+      - campusbridge-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campusbridge -d campusbridge"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  migrate:
+    build: ./backend
+    restart: "no"
+    command: ["python", "-m", "app.database.migrate"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://campusbridge:${POSTGRES_PASSWORD}@database:5432/campusbridge
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Missing API database secret}
+    depends_on:
+      database:
+        condition: service_healthy
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://campusbridge_app:${APP_DB_PASSWORD}@database:5432/campusbridge
+      JWT_SECRET: ${JWT_SECRET:?Missing signing secret}
+      OAUTH_SESSION_SECRET: ${OAUTH_SESSION_SECRET:?Missing OAuth secret}
+      APP_ENV: production
+      # API has no published port; Caddy sanitizes forwarded client headers.
+      FORWARDED_ALLOW_IPS: "*"
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the public HTTPS origin}
+      SEED_DEMO_DATA: "false"
+      MEDIA_DIR: /app/media
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-}
+    volumes:
+      - campusbridge-media:/app/media
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${PUBLIC_HOST:?Set the public hostname for TLS}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+volumes:
+  campusbridge-data:
+  campusbridge-media:
+  caddy-data:
+  caddy-config:

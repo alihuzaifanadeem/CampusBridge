@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: campusbridge
       POSTGRES_USER: campusbridge
-      POSTGRES_PASSWORD: campusbridge_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/configure_security.py first}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -16,31 +16,48 @@ services:
       timeout: 5s
       retries: 12
 
+  migrate:
+    build: ./backend
+    restart: "no"
+    command: ["python", "-m", "app.database.migrate"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://campusbridge:${POSTGRES_PASSWORD}@database:5432/campusbridge
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Generate local secrets first}
+    depends_on:
+      database:
+        condition: service_healthy
+
   api:
     build: ./backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://campusbridge:campusbridge_dev@database:5432/campusbridge
-      SECRET_KEY: ${SECRET_KEY:-local-development-key-change-before-deployment}
-      TOKEN_TTL_HOURS: 24
-      SEED_DEMO_DATA: "true"
-      CORS_ORIGINS: http://localhost:5173
+      DATABASE_URL: postgresql+psycopg://campusbridge_app:${APP_DB_PASSWORD}@database:5432/campusbridge
+      JWT_SECRET: ${JWT_SECRET:?Generate local secrets first}
+      OAUTH_SESSION_SECRET: ${OAUTH_SESSION_SECRET:?Generate local secrets first}
+      APP_ENV: development
+      PUBLIC_ORIGIN: http://localhost:5173
+      SEED_DEMO_DATA: "false"
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-}
       MEDIA_DIR: /app/media
     volumes:
       - campusbridge-media:/app/media
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
-      database:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build: ./frontend
     restart: unless-stopped
     environment:
-      VITE_API_TARGET: http://api:8000
+      SITE_ADDRESS: ":5173"
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     depends_on:
       - api
 

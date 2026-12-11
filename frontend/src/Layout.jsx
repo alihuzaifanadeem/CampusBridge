@@ -29,7 +29,7 @@ export default function Layout() {
         {links.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'} title={to === '/' ? 'Double-click to refresh the latest feed posts' : undefined} onClick={() => setMobileOpen(false)} onDoubleClick={to === '/' ? () => { void refreshFeed() } : undefined} className={({ isActive }) => `nav-item ${isActive ? 'nav-active' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Assistance requests' && <span className="nav-dot" />}</NavLink>)}
       </nav>
       <div className="sidebar-note"><div className="note-icon"><GraduationCap size={17} /></div><strong>Academic community</strong><p>Connect, learn, and collaborate across your campuses.</p></div>
-      {accountMenu && <div className="account-menu"><button onClick={() => { navigate('/settings'); setAccountMenu(false) }}><Settings size={15} />Profile settings</button><button onClick={() => { logout(); setAccountMenu(false) }}><LogOut size={15} />Sign out</button></div>}
+      {accountMenu && <div className="account-menu"><button onClick={() => { navigate('/settings'); setAccountMenu(false) }}><Settings size={15} />Profile settings</button><button onClick={() => { logout().catch(() => {}); setAccountMenu(false) }}><LogOut size={15} />Sign out</button></div>}
       <button className="account-button" onClick={() => setAccountMenu(!accountMenu)}><Avatar user={user} size="sm" /><span className="account-copy"><strong>{user?.full_name}</strong><small><RoleBadge user={user} /></small></span><ChevronDown size={15} /></button>
     </aside>
     {mobileOpen && <button className="mobile-scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}

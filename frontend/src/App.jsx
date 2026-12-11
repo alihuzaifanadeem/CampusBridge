@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './Layout.jsx'
-import { request, postJson, patchJson, putForm } from './api.js'
+import { request, postJson, patchJson, putForm, setAccessToken, clearAccessToken, refreshSession, logoutSession } from './api.js'
 import { demoCollaborations, demoGuidance, demoPosts, demoUsers } from './demoData.js'
 import { AdminPage, CollaborationPage, CreatePostPage, DirectoryPage, FeedPage, FacultyPage, LoginPage, NotificationsPage, ProfilePage, PublicProfilePage, RequestsPage, SavedPage, SchedulePage, SettingsPage } from './pages.jsx'
 
@@ -16,8 +16,9 @@ const fileToDataUrl = file => new Promise((resolve, reject) => {
 })
 
 function Protected({ children, allow, requireVerified = false }) {
-  const { user } = useCampusBridge()
+  const { user, authReady } = useCampusBridge()
   const location = useLocation()
+  if (!authReady) return <div className="empty-state">Restoring your session…</div>
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />
   if (allow && !allow.includes(user.role)) return <Navigate to="/" replace />
   if (requireVerified && user.role === 'faculty' && !user.verified) return <Navigate to="/schedule" replace />
@@ -25,12 +26,13 @@ function Protected({ children, allow, requireVerified = false }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState(() => restore('cb.user', null))
-  const [token, setToken] = useState(localStorage.getItem('cb.token'))
-  const [posts, setPosts] = useState(() => restore('cb.demo.posts', demoPosts))
-  const [users, setUsers] = useState(() => restore('cb.demo.users', demoUsers))
-  const [guidance, setGuidance] = useState(() => restore('cb.demo.guidance', demoGuidance))
-  const [collaborations, setCollaborations] = useState(() => restore('cb.demo.collaborations', demoCollaborations))
+  const [user, setUser] = useState(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [token, setToken] = useState(null)
+  const [posts, setPosts] = useState([])
+  const [users, setUsers] = useState([])
+  const [guidance, setGuidance] = useState([])
+  const [collaborations, setCollaborations] = useState([])
   const [toast, setToast] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [feedRefreshing, setFeedRefreshing] = useState(false)
@@ -57,11 +59,16 @@ export default function App() {
   }, [feedRefreshing, isLive, token, notify])
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('cb.user')
-    if (storedUser && (!token || token === 'demo')) setUser(JSON.parse(storedUser))
-    if (token && token !== 'demo') {
-      request('/auth/me', {}, token).then(setUser).catch(() => { localStorage.removeItem('cb.token'); localStorage.removeItem('cb.user'); setToken(null); setUser(null) })
-    }
+    let active = true
+    localStorage.removeItem('cb.token')
+    localStorage.removeItem('cb.user')
+    const ended = () => { clearAccessToken(); setUser(null); setToken(null); setPosts([]); setUsers([]); setGuidance([]); setCollaborations([]) }
+    const otherTab = event => { if (event.key === 'cb.logout') ended() }
+    window.addEventListener('cb-session-ended', ended)
+    window.addEventListener('storage', otherTab)
+    refreshSession().then(data => { if (active) { setUser(data.user); setToken(data.access_token) } })
+      .catch(() => {}).finally(() => { if (active) setAuthReady(true) })
+    return () => { active = false; window.removeEventListener('cb-session-ended', ended); window.removeEventListener('storage', otherTab) }
   }, [])
 
   useEffect(() => {
@@ -82,34 +89,19 @@ export default function App() {
     return () => { cancelled = true }
   }, [user, token])
 
-  useEffect(() => {
-    if (isLive) return
-    localStorage.setItem('cb.demo.posts', JSON.stringify(posts.map(post => ({ ...post, saved: false }))))
-    localStorage.setItem('cb.demo.users', JSON.stringify(users))
-    localStorage.setItem('cb.demo.guidance', JSON.stringify(guidance))
-    localStorage.setItem('cb.demo.collaborations', JSON.stringify(collaborations))
-  }, [isLive, posts, users, guidance, collaborations])
-
-  const login = (nextUser, nextToken = null) => {
-    if (!nextToken || nextToken === 'demo') nextUser = { ...nextUser, profile_cover: restore(`cb.demo.profileCover.${nextUser.id}`, nextUser.profile_cover || {}) }
+  const login = (nextUser, nextToken) => {
+    if (!nextToken) throw new Error('A server-authenticated session is required.')
+    setAccessToken(nextToken)
     setUser(nextUser)
-    if (nextToken) setPosts([])
-    else {
-      const savedIds = restore(`cb.demo.savedPosts.${nextUser.id}`, []).map(String)
-      setPosts(restore('cb.demo.posts', demoPosts).map(post => ({ ...post, saved: savedIds.includes(String(post.id)) })))
-    }
-    setUsers(items => items.some(person => String(person.id) === String(nextUser.id))
-      ? items.map(person => String(person.id) === String(nextUser.id) ? nextUser : person)
-      : [nextUser, ...items])
-    setToken(nextToken || 'demo')
-    if (nextToken) localStorage.setItem('cb.token', nextToken)
-    else localStorage.removeItem('cb.token')
-    localStorage.setItem('cb.user', JSON.stringify(nextUser))
+    setToken(nextToken)
+    setPosts([]); setUsers([nextUser]); setGuidance([]); setCollaborations([])
   }
 
-  const logout = () => {
-    setUser(null); setToken(null)
-    localStorage.removeItem('cb.token'); localStorage.removeItem('cb.user')
+  const logout = async () => {
+    try {
+      await logoutSession()
+      setUser(null); setToken(null); setPosts([]); setUsers([]); setGuidance([]); setCollaborations([])
+    } catch (error) { notify('Sign out could not be confirmed. Please retry while connected.', 'error'); throw error }
   }
 
   const createPost = async payload => {
@@ -193,7 +185,7 @@ export default function App() {
       try { updated = await patchJson('/auth/me', changes, token) }
       catch (error) { notify(error.message, 'error'); throw error }
     }
-    setUser(updated); localStorage.setItem('cb.user', JSON.stringify(updated)); setUsers(items => items.map(item => item.id === updated.id ? updated : item)); notify('Profile updated.')
+    setUser(updated); setUsers(items => items.map(item => item.id === updated.id ? updated : item)); notify('Profile updated.')
     return updated
   }
 
@@ -212,7 +204,6 @@ export default function App() {
 
     const updateAvatar = person => person?.id === updated.id ? { ...person, profile_image_url: updated.profile_image_url } : person
     setUser(updated)
-    localStorage.setItem('cb.user', JSON.stringify(updated))
     setUsers(items => items.map(updateAvatar))
     setPosts(items => items.map(post => ({
       ...post,
@@ -243,8 +234,7 @@ export default function App() {
       }
       const updated = { ...user, profile_cover: cover }
       setUser(updated)
-      localStorage.setItem('cb.user', JSON.stringify(updated))
-      setUsers(items => items.map(person => person.id === user.id ? updated : person))
+        setUsers(items => items.map(person => person.id === user.id ? updated : person))
       notify('Your profile banner has been updated.')
       return cover
     } catch (error) {
@@ -253,7 +243,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, posts, setPosts, users, guidance, collaborations, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, posts, users, guidance, collaborations, toast, searchQuery, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, toast, searchQuery, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
 
   return <Context.Provider value={value}>
     <Routes>

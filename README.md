@@ -4,7 +4,7 @@ CampusBridge is a responsive university networking prototype for students, facul
 
 ## Run the application
 
-The simplest setup uses Docker Compose. Copy `.env.example` to `.env`, set a long random `SECRET_KEY`, then run:
+The simplest setup uses Docker Compose. Generate private secrets with `python scripts/configure_security.py` (use `--rotate-existing` when upgrading an existing running database), then run:
 
 ```sh
 docker compose up --build
@@ -12,11 +12,11 @@ docker compose up --build
 
 Open [http://localhost:5173](http://localhost:5173). The API is available at [http://localhost:8000](http://localhost:8000), with interactive API documentation at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-The first API startup creates the PostgreSQL tables and inserts clearly marked demo records. The compose configuration is for local development; change the development database password, secret, CORS settings, and deployment configuration before hosting the service.
+A one-shot migration service creates/updates PostgreSQL tables. The API runs as a restricted database user; demo seeding and demo UI sign-in are disabled. Docker serves a built frontend through Caddy. See [SECURITY.md](SECURITY.md) for JWT/refresh sessions, OAuth setup, secrets, and HTTPS production deployment.
 
 ### PostgreSQL data and schema
 
-Docker Compose runs PostgreSQL 16 in the `database` service. FastAPI connects to it at `database:5432` on Compose's private network. The database is also available to desktop tools on `127.0.0.1:5433`; this alternate port avoids colliding with a locally installed PostgreSQL server on port 5432. The database files are kept in the named Docker volume `campusbridge-data`, not in a source-code folder. The PostgreSQL engine and session are configured in `backend/app/database/connection.py`, and ORM models are in `backend/app/database/models.py`. The API creates the tables at startup. To inspect the database from a terminal, run:
+Docker Compose runs PostgreSQL 16 in the `database` service. FastAPI connects to it at `database:5432` on Compose's private network. The database is also available to desktop tools on `127.0.0.1:5433`; this alternate port avoids colliding with a locally installed PostgreSQL server on port 5432. The database files are kept in the named Docker volume `campusbridge-data`, not in a source-code folder. The PostgreSQL engine and session are configured in `backend/app/database/connection.py`, and ORM models are in `backend/app/database/models.py`. The migration service updates the schema before the API starts. To inspect the database from a terminal, run:
 
 ```sh
 docker compose exec database psql -U campusbridge -d campusbridge
@@ -24,11 +24,11 @@ docker compose exec database psql -U campusbridge -d campusbridge
 
 `docker compose down` stops the containers and preserves the database and uploaded-cover images. They remain available the next time you run `docker compose up`.
 
-To use the pgAdmin 4 desktop app, first start the Compose services, then register a server in pgAdmin (**Object → Register → Server**). Set the server name to `CampusBridge Docker`; on the **Connection** tab use host `127.0.0.1`, port `5433`, maintenance database `campusbridge`, username `campusbridge`, and password `campusbridge_dev`. Expand **Servers → CampusBridge Docker → Databases → campusbridge → Schemas → public → Tables**. To view table contents, right-click a table and choose **View/Edit Data → All Rows**.
+To use the pgAdmin 4 desktop app, first start the Compose services, then register a server in pgAdmin (**Object → Register → Server**). Set the server name to `CampusBridge Docker`; on the **Connection** tab use host `127.0.0.1`, port `5433`, maintenance database `campusbridge`, username `campusbridge`, and the generated `POSTGRES_PASSWORD` from your private `.env`. Expand **Servers → CampusBridge Docker → Databases → campusbridge → Schemas → public → Tables**. To view table contents, right-click a table and choose **View/Edit Data → All Rows**.
 
 ### Run services separately
 
-Start PostgreSQL and set `DATABASE_URL` to a PostgreSQL connection string. Then, from `backend/`, create a Python virtual environment, install `requirements.txt`, and start the API:
+Start PostgreSQL and configure `DATABASE_URL`, `JWT_SECRET`, `OAUTH_SESSION_SECRET`, `PUBLIC_ORIGIN`, and `APP_ENV` as described in SECURITY.md. Run the migration service before starting the API. Then, from `backend/`, create a Python virtual environment, install `requirements.txt`, and start the API:
 
 ```sh
 python -m venv .venv
@@ -46,23 +46,15 @@ npm run dev
 
 Vite proxies `/api` requests to `http://localhost:8000` by default. Set `VITE_API_TARGET` if the API runs at a different address.
 
-## Demo accounts
+## Authentication and accounts
 
-All seeded accounts use the password `CampusBridge2026!`:
+Use an approved account with its own password. The former public demo password and one-click demo entry are retired. If upgrading, run `python scripts/rotate_demo_credentials.py`; replacement passwords for affected accounts are saved only to ignored `.local/account-credentials.json`.
 
-| Role | Email |
-| --- | --- |
-| Student | `student@campusbridge.edu` |
-| Faculty | `faculty@campusbridge.edu` |
-| Alumni | `alumni@campusbridge.edu` |
-| Admin | `admin@campusbridge.edu` |
-| System admin | `sysadmin@campusbridge.edu` |
-
-The sign-in page also has one-click demo entry. Demo mode stores sample changes in browser local storage. Signing in against the API stores records in PostgreSQL.
+Google/Microsoft sign-in appears when registered provider credentials are configured. Link an existing approved account from Settings first. See [SECURITY.md](SECURITY.md) for exact configuration and callback URLs.
 
 ## Implemented modules
 
-- Email and password registration and sign-in, signed expiring sessions, role-aware navigation, and profile editing.
+- University-approved registration, Argon2id password login, standard JWT access tokens, rotating HttpOnly refresh cookies, server-side logout, optional OAuth/OIDC with PKCE, role-aware navigation, and profile editing.
 - Student, faculty, and alumni identity badges and profile views.
 - Account signup requests are held for admin review before a user account is created; student requests require a university student ID and front/back card images that admins can inspect before approval. Card images are stored privately in PostgreSQL while pending and deleted after approval or rejection.
 - Searchable faculty directory with department, expertise, campus, and availability filters.

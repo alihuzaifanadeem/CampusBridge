@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi import Request, Depends, FastAPI, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -49,77 +49,18 @@ POST_RESOURCE_EXTENSIONS = {
     ".txt": "text/plain", ".csv": "text/csv",
 }
 
-SECRET_KEY = os.getenv("SECRET_KEY", "local-development-key-change-before-deployment")
-TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "24"))
-DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "CampusBridge2026!")
+from .security import (hash_password, verify_password, current_user, require_roles, make_token,
+    start_session, refresh_session, end_session, check_origin, throttle_login, DUMMY_HASH,
+    PUBLIC_ORIGIN, COOKIE_SECURE, OAUTH_SESSION_SECRET, APP_ENV)
+from .oauth import install_oauth
+from starlette.middleware.sessions import SessionMiddleware
 
-
-def hash_password(password: str) -> str:
-    salt = secrets.token_bytes(16)
-    derived = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
-    return f"pbkdf2_sha256${base64.urlsafe_b64encode(salt).decode()}${base64.urlsafe_b64encode(derived).decode()}"
-
-
-def verify_password(password: str, stored: str) -> bool:
-    try:
-        scheme, salt_b64, expected_b64 = stored.split("$", 2)
-        if scheme != "pbkdf2_sha256":
-            return False
-        salt = base64.urlsafe_b64decode(salt_b64.encode())
-        expected = base64.urlsafe_b64decode(expected_b64.encode())
-        actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
-        return hmac.compare_digest(actual, expected)
-    except (ValueError, TypeError):
-        return False
-
-
-def make_token(user_id: int) -> str:
-    payload = base64.urlsafe_b64encode(json.dumps({"sub": user_id, "exp": int((datetime.now(timezone.utc) + timedelta(hours=TOKEN_TTL_HOURS)).timestamp())}, separators=(",", ":")).encode()).decode().rstrip("=")
-    signature = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).digest()
-    return f"{payload}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
-
-
-def token_user_id(token: str) -> int:
-    try:
-        payload, signature = token.split(".", 1)
-        expected = hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).digest()
-        received = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
-        if not hmac.compare_digest(expected, received):
-            raise ValueError
-        data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-        if int(data["exp"]) < int(datetime.now(timezone.utc).timestamp()):
-            raise ValueError
-        return int(data["sub"])
-    except (ValueError, KeyError, TypeError, json.JSONDecodeError):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your session has expired. Please sign in again.")
-
-
-bearer = HTTPBearer(auto_error=False)
-
-
-def current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-    db: Session = Depends(get_db),
-) -> User:
-    if credentials is None:
-        raise HTTPException(status_code=401, detail="Sign in to continue.")
-    user = db.get(User, token_user_id(credentials.credentials))
-    if not user or not user.active:
-        raise HTTPException(status_code=401, detail="This account is unavailable.")
-    return user
-
-
-def require_roles(*roles: str):
-    def checker(user: User = Depends(current_user)) -> User:
-        if user.role not in roles:
-            raise HTTPException(status_code=403, detail="You do not have access to this feature.")
-        return user
-    return checker
-
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD")
 
 class LoginBody(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=1, max_length=128)
+    remember: bool = True
 
 
 class AcademicProgressUpdate(BaseModel):
@@ -369,11 +310,26 @@ def collaboration_dict(db: Session, item: CollaborationRequest, viewer: User) ->
 app = FastAPI(title="CampusBridge API", version="1.0.0", description="Student, faculty, and alumni collaboration API.")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:4173").split(","),
+    allow_origins=[PUBLIC_ORIGIN],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.add_middleware(SessionMiddleware, secret_key=OAUTH_SESSION_SECRET, session_cookie="cb_oauth",
+                   max_age=600, same_site="lax", https_only=COOKIE_SECURE, path="/api/auth/oauth")
+install_oauth(app)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    if request.url.path.startswith("/api/auth"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/api/health")
@@ -448,15 +404,33 @@ async def register(
 
 
 @app.post("/api/auth/login")
-def login(body: LoginBody, db: Session = Depends(get_db)) -> dict[str, Any]:
+def login(body: LoginBody, request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    check_origin(request)
+    throttle_login(request, str(body.email), db)
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if not user:
         pending_request = db.scalar(select(AccountRequest.id).where(AccountRequest.email == body.email.lower(), AccountRequest.status == "pending"))
         if pending_request:
             raise HTTPException(status_code=403, detail="Your account request is still awaiting university approval. You can sign in once it is approved; reviews are usually completed within 24 hours.")
-    if not user or not user.active or not verify_password(body.password, user.password_hash):
+    password_valid = verify_password(body.password, user.password_hash if user else DUMMY_HASH)
+    if not user or not user.active or not password_valid:
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
-    return {"access_token": make_token(user.id), "token_type": "bearer", "user": user_dict(user)}
+    if user.password_hash.startswith("pbkdf2_sha256$"):
+        user.password_hash = hash_password(body.password)
+    result = start_session(db, user, response, body.remember)
+    return {**result, "user": user_dict(user)}
+
+
+@app.post("/api/auth/refresh")
+def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
+    result, user = refresh_session(request, response, db)
+    return {**result, "user": user_dict(user)}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request, response: Response, db: Session = Depends(get_db)):
+    end_session(request, response, db)
+    return {"status": "signed_out"}
 
 
 @app.get("/api/auth/me")
@@ -1070,13 +1044,8 @@ def seed_demo_athlete() -> None:
 
 @app.on_event("startup")
 def startup() -> None:
-    Base.metadata.create_all(bind=engine)
-    with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE account_requests ADD COLUMN IF NOT EXISTS student_id VARCHAR(80) NOT NULL DEFAULT ''"))
-        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image_filename VARCHAR(80) NOT NULL DEFAULT ''"))
-        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS athletics JSONB NOT NULL DEFAULT '{}'::jsonb"))
-        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_cover JSONB NOT NULL DEFAULT '{}'::jsonb"))
-        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS academic_progress JSONB NOT NULL DEFAULT '{}'::jsonb"))
-    if os.getenv("SEED_DEMO_DATA", "true").lower() == "true":
+    if os.getenv("SEED_DEMO_DATA", "false").lower() == "true":
+        if APP_ENV != "development" or not DEMO_PASSWORD or len(DEMO_PASSWORD) < 20:
+            raise RuntimeError("Demo seeding requires development mode and an explicit strong DEMO_PASSWORD.")
         seed_demo_data()
         seed_demo_athlete()
