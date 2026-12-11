@@ -14,6 +14,12 @@ Open [http://localhost:5173](http://localhost:5173). The API is available at [ht
 
 A one-shot migration service creates/updates PostgreSQL tables. The API runs as a restricted database user; demo seeding and demo UI sign-in are disabled. Docker serves a built frontend through Caddy. See [SECURITY.md](SECURITY.md) for JWT/refresh sessions, OAuth setup, secrets, and HTTPS production deployment.
 
+## CI/CD
+
+[GitHub Actions](.github/workflows/ci-cd.yml) runs on pull requests and pushes to `main`. It generates disposable secrets, builds the full Docker stack, runs the authentication and profile regression tests against PostgreSQL, and checks the frontend and proxied API. Test volumes are removed after each run.
+
+After those checks pass on `main`, the workflow publishes API and frontend images to GitHub Container Registry. Each image gets a commit SHA tag and a `main` tag under `ghcr.io/<repository-owner>/campusbridge-api` and `ghcr.io/<repository-owner>/campusbridge-web`. Pull requests never publish images. The workflow has no production server credentials and does not deploy or modify the local database; connect a production host only after its domain, backup procedure, and deployment access are configured. Keep production secrets on that host, not in the repository or GitHub build logs.
+
 ### PostgreSQL data and schema
 
 Docker Compose runs PostgreSQL 16 in the `database` service. FastAPI connects to it at `database:5432` on Compose's private network. The database is also available to desktop tools on `127.0.0.1:5433`; this alternate port avoids colliding with a locally installed PostgreSQL server on port 5432. The database files are kept in the named Docker volume `campusbridge-data`, not in a source-code folder. The PostgreSQL engine and session are configured in `backend/app/database/connection.py`, and ORM models are in `backend/app/database/models.py`. The migration service updates the schema before the API starts. To inspect the database from a terminal, run:
