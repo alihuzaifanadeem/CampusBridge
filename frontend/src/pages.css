@@ -307,7 +307,7 @@
 .public-profile-page { max-width: 1180px; margin: 0 auto; }
 .public-profile-hero { overflow: hidden; margin-bottom: 15px; border: 1px solid #dfe6f1; border-radius: 14px; background: #fff; box-shadow: var(--shadow); }
 .public-profile-cover { height: 150px; border: 0; border-radius: 0; }
-.public-profile-identity { display: flex; align-items: center; gap: 15px; padding: 0 21px 18px; margin-top: -39px; }
+.public-profile-identity { position: relative; z-index: 2; display: flex; align-items: center; gap: 15px; padding: 0 21px 18px; margin-top: -39px; }
 .public-profile-identity > .avatar { width: 82px; height: 82px; border: 3px solid #fff; }
 .public-profile-heading { min-width: 0; padding-top: 32px; }
 .public-profile-heading h1 { margin: 0 0 4px; color: #1d2c46; font-size: 25px; letter-spacing: -.04em; }
