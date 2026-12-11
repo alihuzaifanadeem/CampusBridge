@@ -339,7 +339,7 @@ kbd { flex: 0 0 auto; padding: 2px 5px; border: 1px solid #e6eaf1; border-radius
 .faculty-hero { overflow: hidden; margin-bottom: 14px; border: 1px solid #e4eaf1; border-radius: 14px; background: #fff; box-shadow: var(--shadow); }
 .faculty-hero-cover { position: relative; overflow: hidden; height: 117px; display: flex; align-items: flex-start; justify-content: flex-end; padding: 13px 16px; background: radial-gradient(circle at 72% 14%, rgba(153,206,255,.58), transparent 29%), radial-gradient(circle at 27% 90%, rgba(255,255,255,.36), transparent 24%), linear-gradient(115deg, #203e7c, #316cbb 60%, #3d91c0); color: rgba(255,255,255,.83); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
 .faculty-hero-main { display: flex; align-items: center; gap: 13px; padding: 0 19px 17px; margin-top: -34px; }
-.faculty-hero-main > .avatar { border: 3px solid #fff; }
+.faculty-hero-main > .avatar { position: relative; z-index: 2; flex-shrink: 0; border: 3px solid #fff; }
 .faculty-hero-copy { min-width: 0; flex: 1; padding-top: 38px; }
 .faculty-hero-name { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .faculty-hero-name h1 { margin: 0; color: #1d2c46; font-size: 23px; letter-spacing: -.045em; }
