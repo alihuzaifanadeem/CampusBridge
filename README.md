@@ -14,11 +14,9 @@ Open [http://localhost:5173](http://localhost:5173). The API is available at [ht
 
 A one-shot migration service creates/updates PostgreSQL tables. The API runs as a restricted database user; demo seeding and demo UI sign-in are disabled. Docker serves a built frontend through Caddy. See [SECURITY.md](SECURITY.md) for JWT/refresh sessions, OAuth setup, secrets, and HTTPS production deployment.
 
-## CI/CD
+## Continuous integration
 
-[GitHub Actions](.github/workflows/ci-cd.yml) runs on pull requests and pushes to `main`. It generates disposable secrets, builds the full Docker stack, runs the authentication and profile regression tests against PostgreSQL, and checks the frontend and proxied API. Test volumes are removed after each run.
-
-After those checks pass on `main`, the workflow publishes API and frontend images to GitHub Container Registry. Each image gets a commit SHA tag and a `main` tag under `ghcr.io/<repository-owner>/campusbridge-api` and `ghcr.io/<repository-owner>/campusbridge-web`. Pull requests never publish images. The workflow has no production server credentials and does not deploy or modify the local database; connect a production host only after its domain, backup procedure, and deployment access are configured. Keep production secrets on that host, not in the repository or GitHub build logs.
+[GitHub Actions](.github/workflows/ci-cd.yml) runs on pull requests and pushes to `main`. It generates disposable secrets, builds the full Docker stack, runs the authentication and profile regression tests against PostgreSQL, and checks the frontend and proxied API. Test volumes are removed after each run. It has no production server credentials, does not publish images, and does not deploy or modify the local database. Deployment can be added after the production server, domain, and backup procedure are configured. Keep production secrets on that host, not in the repository or GitHub build logs.
 
 ### PostgreSQL data and schema
 
