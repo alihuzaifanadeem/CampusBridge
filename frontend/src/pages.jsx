@@ -355,7 +355,7 @@ export function FacultyPage() {
   const returnLabel = cameFromSchedule ? 'Back to schedule' : 'Back to directory'
   const [requestOpen, setRequestOpen] = useState(false)
   const [form, setForm] = useState({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' })
-  const facultyWorkingDays = weekdays.filter(day => !(faculty.schedule || []).some(slot => slot.day === day && slot.off))
+  const facultyWorkingDays = weekdays.filter(day => !(faculty?.schedule || []).some(slot => slot.day === day && slot.off))
   if (!faculty) return <div className="empty-state"><UsersRound size={28} /><strong>Faculty profile unavailable</strong><Link to="/directory">Return to the directory</Link></div>
   const submit = async event => { event.preventDefault(); try { const requested_slot = form.preferred_day === 'Flexible' ? 'Flexible' : `${form.preferred_day}${form.preferred_time ? ` · ${form.preferred_time}` : ''}`; await createGuidance({ topic: form.topic, message: form.message, requested_slot, faculty_id: faculty.id }); setRequestOpen(false); setForm({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' }) } catch {} }
   const isFaculty = user.role === 'faculty'
