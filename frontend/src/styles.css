@@ -300,9 +300,11 @@ kbd { flex: 0 0 auto; padding: 2px 5px; border: 1px solid #e6eaf1; border-radius
 .filter-card { padding: 13px; border: 1px solid #e6eaf0; border-radius: 11px; background: #fff; box-shadow: var(--shadow); }
 .filter-card h3 { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; color: #34435d; font-size: 12px; }
 .filter-card h3 svg { color: #929eb0; }
-.filter-option, .radio-option { display: flex; align-items: center; gap: 7px; min-height: 23px; color: #627188; font-size: 12px; cursor: pointer; }
-.filter-option input, .radio-option input { width: 13px; height: 13px; accent-color: #2562e8; }
-.radio-dot { width: 7px; height: 7px; border-radius: 50%; background: #a2adbb; }.radio-available { background: #16a873; }.radio-busy { background: #e5555e; }.radio-away { background: #e0a131; }
+.filter-option, .radio-option { display: flex; align-items: center; gap: 8px; min-height: 28px; color: #627188; font-size: 13px; cursor: pointer; }
+.filter-option input, .radio-option input { flex: 0 0 15px; width: 15px; height: 15px; margin: 0; accent-color: #2562e8; }
+.radio-option { gap: 10px; }
+.radio-option > span:last-child { line-height: 1.25; }
+.radio-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: #a2adbb; }.radio-available { background: #16a873; }.radio-busy { background: #e5555e; }.radio-away { background: #e0a131; }.radio-custom { background: #7452d6; }
 .faculty-results { min-width: 0; }
 .results-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 3px 0 13px; }
 .results-heading h2 { margin: 0 0 4px; color: #26344d; font-size: 15px; }
@@ -320,6 +322,7 @@ kbd { flex: 0 0 auto; padding: 2px 5px; border: 1px solid #e6eaf1; border-radius
 .status-available { background: #e9f8f0; color: #118754; }.status-available i { background: #17a76f; }
 .status-busy { background: #fff3f1; color: #c05c49; }.status-busy i { background: #dc715d; }
 .status-away { background: #fff7e9; color: #a97824; }.status-away i { background: #e1a63f; }
+.status-custom { background: #f3efff; color: #6948b3; }.status-custom i { background: #7452d6; }
 .status-pending { background: #fff5dd; color: #9a6b10; }.status-pending i { background: #dfaa39; }
 .status-approved { background: #e9f8f0; color: #118754; }.status-approved i { background: #17a76f; }
 .status-declined { background: #fff1f2; color: #b34b5b; }.status-declined i { background: #d86a78; }

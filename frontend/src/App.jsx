@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './Layout.jsx'
 import { request, postJson, patchJson, putForm, setAccessToken, clearAccessToken, refreshSession, logoutSession } from './api.js'
 import { demoCollaborations, demoGuidance, demoPosts, demoUsers } from './demoData.js'
+import { defaultDirectoryFilters } from './directoryFilters.js'
 import { AdminPage, CollaborationPage, CreatePostPage, DirectoryPage, FeedPage, FacultyPage, LoginPage, NotificationsPage, ProfilePage, PublicProfilePage, RequestsPage, SavedPage, SchedulePage, SettingsPage } from './pages.jsx'
 
 const Context = createContext(null)
@@ -35,8 +36,17 @@ export default function App() {
   const [collaborations, setCollaborations] = useState([])
   const [toast, setToast] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [directoryFilters, setDirectoryFilters] = useState(defaultDirectoryFilters)
   const [feedRefreshing, setFeedRefreshing] = useState(false)
   const isLive = Boolean(token && token !== 'demo')
+
+  const refreshDirectoryFilters = useCallback(async () => {
+    const options = await request('/directory-filters')
+    setDirectoryFilters(options)
+    return options
+  }, [])
+
+  useEffect(() => { refreshDirectoryFilters().catch(() => {}) }, [refreshDirectoryFilters])
 
   const notify = useCallback((message, kind = 'success') => {
     setToast({ message, kind })
@@ -243,7 +253,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, toast, searchQuery, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
 
   return <Context.Provider value={value}>
     <Routes>

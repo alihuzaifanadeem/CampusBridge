@@ -32,9 +32,9 @@ export function Metric({ icon: Icon = UsersRound, value, label, tone = 'blue' })
   return <div className={`metric metric-${tone}`}><span className="metric-icon"><Icon size={18} /></span><div><strong>{value}</strong><span>{label}</span></div></div>
 }
 
-export function StatusPill({ status }) {
-  const label = status === 'available' ? 'Available now' : status === 'away' ? 'Away' : status === 'pending' ? 'Pending' : status === 'approved' ? 'Approved' : status === 'declined' ? 'Declined' : status === 'rescheduled' ? 'Rescheduled' : 'Busy / teaching'
-  return <span className={`status-pill status-${status || 'busy'}`}><i />{label}</span>
+export function StatusPill({ status, label: customLabel }) {
+  const label = customLabel || (status === 'available' ? 'Available now' : status === 'away' ? 'Away' : status === 'pending' ? 'Pending' : status === 'approved' ? 'Approved' : status === 'declined' ? 'Declined' : status === 'rescheduled' ? 'Rescheduled' : status?.startsWith('custom-') ? status.slice(7).replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : 'Busy / teaching')
+  return <span className={`status-pill status-${status?.startsWith('custom-') ? 'custom' : status || 'busy'}`}><i />{label}</span>
 }
 
 export function Toast({ toast, onClose }) {

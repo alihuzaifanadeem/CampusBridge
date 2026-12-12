@@ -25,11 +25,12 @@ jobs:
         run: python3 scripts/configure_security.py
       - name: Build and start PostgreSQL, API, and web
         run: docker compose up -d --build --wait
-      - name: Run authentication and profile regression tests
+      - name: Run backend regression tests
         run: |
           docker compose exec -T api python - < backend/tests/test_auth_security.py
           docker compose exec -T api python - < backend/tests/test_profile_cover.py
           docker compose exec -T api python - < backend/tests/test_annual_participation.py
+          docker compose exec -T api python - < backend/tests/test_directory_filters.py
       - name: Check frontend and proxied API
         run: |
           curl --fail --silent --show-error http://127.0.0.1:5173/ --output /dev/null

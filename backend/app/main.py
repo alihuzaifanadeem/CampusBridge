@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -18,6 +19,7 @@ from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .database import (
@@ -25,6 +27,7 @@ from .database import (
     Base,
     CollaborationRequest,
     CollaborationResponse,
+    DirectoryOption,
     Comment,
     GuidanceRequest,
     Post,
@@ -56,6 +59,32 @@ from .oauth import install_oauth
 from starlette.middleware.sessions import SessionMiddleware
 
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD")
+
+DIRECTORY_DEFAULTS = {
+    "departments": ["Computer Science", "Software Engineering", "Data Science", "Cyber Security", "Business School", "Electrical Engineering"],
+    "expertise": ["Artificial Intelligence", "Machine Learning", "Deep Learning", "Data Science", "Software Architecture", "Cyber Security", "Cloud Computing", "Database Systems"],
+    "campuses": ["Main Campus", "City Campus", "North Campus", "South Campus"],
+    "availability": [
+        {"value": "available", "label": "Available now"},
+        {"value": "busy", "label": "Busy / teaching"},
+        {"value": "away", "label": "Away"},
+    ],
+}
+
+
+def directory_filter_options(db: Session) -> dict[str, Any]:
+    result = {key: [item.copy() if isinstance(item, dict) else item for item in values] for key, values in DIRECTORY_DEFAULTS.items()}
+    for option in db.scalars(select(DirectoryOption).order_by(DirectoryOption.id)).all():
+        if option.category == "availability":
+            result[option.category].append({"value": option.value, "label": option.label})
+        elif option.category in result:
+            result[option.category].append(option.label)
+    return result
+
+
+class DirectoryOptionCreate(BaseModel):
+    category: Literal["departments", "expertise", "campuses", "availability"]
+    label: str = Field(min_length=2, max_length=80)
 
 class LoginBody(BaseModel):
     email: EmailStr
@@ -89,7 +118,7 @@ class ProfileUpdate(BaseModel):
     room: str | None = Field(default=None, max_length=120)
     building: str | None = Field(default=None, max_length=120)
     office_extension: str | None = Field(default=None, max_length=60)
-    availability: Literal["available", "busy", "away"] | None = None
+    availability: str | None = Field(default=None, max_length=24)
     schedule: list[dict[str, Any]] | None = None
     consultation_preferences: list[str] | None = None
     response_time: str | None = Field(default=None, max_length=80)
@@ -441,6 +470,10 @@ def me(user: User = Depends(current_user)) -> dict[str, Any]:
 @app.patch("/api/auth/me")
 def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
     allowed = body.model_dump(exclude_unset=True)
+    if allowed.get("availability") is not None:
+        valid_statuses = {item["value"] for item in directory_filter_options(db)["availability"]}
+        if allowed["availability"] not in valid_statuses:
+            raise HTTPException(status_code=422, detail="Choose a valid faculty availability status.")
     if user.role != "student":
         allowed.pop("academic_progress", None)
         allowed.pop("athletics", None)
@@ -948,6 +981,43 @@ async def update_profile_cover(
     if old_filename and (new_filename or remove_image):
         (PROFILE_COVER_MEDIA_DIR / old_filename).unlink(missing_ok=True)
     return profile_cover_dict(actor)
+
+
+@app.get("/api/directory-filters")
+def get_directory_filters(db: Session = Depends(get_db)) -> dict[str, Any]:
+    return directory_filter_options(db)
+
+
+@app.post("/api/admin/directory-filters", status_code=201)
+def add_directory_filter(
+    body: DirectoryOptionCreate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("admin", "system_admin")),
+) -> dict[str, Any]:
+    label = " ".join(body.label.split())
+    if len(label) < 2:
+        raise HTTPException(status_code=422, detail="Enter a category name of at least two characters.")
+    existing = directory_filter_options(db)[body.category]
+    existing_labels = {item["label"].casefold() if isinstance(item, dict) else item.casefold() for item in existing}
+    if label.casefold() in existing_labels:
+        raise HTTPException(status_code=409, detail="This option already exists in that filter.")
+    if body.category == "availability":
+        slug = re.sub(r"[^a-z0-9]+", "-", label.casefold()).strip("-")[:16].rstrip("-")
+        if not slug:
+            raise HTTPException(status_code=422, detail="Use letters or numbers for an availability option.")
+        value = f"custom-{slug}"
+        if any(item["value"] == value for item in existing):
+            raise HTTPException(status_code=409, detail="An availability option with a similar name already exists.")
+    else:
+        value = label
+    option = DirectoryOption(category=body.category, value=value, label=label)
+    db.add(option)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This option already exists in that filter.")
+    return {"value": value, "label": label}
 
 
 @app.get("/api/admin/users")

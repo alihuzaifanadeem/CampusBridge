@@ -178,6 +178,16 @@ class SiteSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+class DirectoryOption(Base):
+    __tablename__ = "directory_options"
+    __table_args__ = (UniqueConstraint("category", "value", name="uq_directory_option_category_value"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    category: Mapped[str] = mapped_column(String(24), index=True)
+    value: Mapped[str] = mapped_column(String(120))
+    label: Mapped[str] = mapped_column(String(120))
+
+
 class AccountRequest(Base):
     __tablename__ = "account_requests"
 
