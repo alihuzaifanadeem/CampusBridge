@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -73,7 +73,18 @@ DIRECTORY_DEFAULTS = {
 
 
 def directory_filter_options(db: Session) -> dict[str, Any]:
-    result = {key: [item.copy() if isinstance(item, dict) else item for item in values] for key, values in DIRECTORY_DEFAULTS.items()}
+    overrides = {item.key: item.value for item in db.scalars(select(SiteSetting).where(SiteSetting.key.like("directory:%"))).all()}
+    result = {key: [] for key in DIRECTORY_DEFAULTS}
+    for category, defaults in DIRECTORY_DEFAULTS.items():
+        for item in defaults:
+            original = item["value"] if isinstance(item, dict) else item
+            override = overrides.get(f"directory:{category}:{original}")
+            if override == "__deleted__":
+                continue
+            if category == "availability":
+                result[category].append({"value": original, "label": override or item["label"]})
+            else:
+                result[category].append(override or original)
     for option in db.scalars(select(DirectoryOption).order_by(DirectoryOption.id)).all():
         if option.category == "availability":
             result[option.category].append({"value": option.value, "label": option.label})
@@ -85,6 +96,38 @@ def directory_filter_options(db: Session) -> dict[str, Any]:
 class DirectoryOptionCreate(BaseModel):
     category: Literal["departments", "expertise", "campuses", "availability"]
     label: str = Field(min_length=2, max_length=80)
+
+
+class DirectoryOptionRename(BaseModel):
+    label: str = Field(min_length=2, max_length=80)
+
+
+def directory_option_source(db: Session, category: str, value: str) -> tuple[str, Any] | None:
+    for item in DIRECTORY_DEFAULTS[category]:
+        original = item["value"] if isinstance(item, dict) else item
+        key = f"directory:{category}:{original}"
+        override = db.get(SiteSetting, key)
+        if override and override.value == "__deleted__":
+            continue
+        effective = original if category == "availability" else override.value if override else original
+        if effective == value:
+            return "default", (key, override)
+    option = db.scalar(select(DirectoryOption).where(DirectoryOption.category == category, DirectoryOption.value == value))
+    return ("custom", option) if option else None
+
+
+def rename_directory_references(db: Session, category: str, old: str, new: str) -> None:
+    if old == new:
+        return
+    if category == "departments":
+        for model in (User, AccountRequest, CollaborationRequest):
+            db.execute(update(model).where(model.department == old).values(department=new))
+    elif category == "campuses":
+        for model in (User, AccountRequest, Post, CollaborationRequest):
+            db.execute(update(model).where(model.campus == old).values(campus=new))
+    elif category == "expertise":
+        for person in db.scalars(select(User).where(User.expertise.contains([old]))).all():
+            person.expertise = [new if item == old else item for item in (person.expertise or [])]
 
 class LoginBody(BaseModel):
     email: EmailStr
@@ -1018,6 +1061,73 @@ def add_directory_filter(
         db.rollback()
         raise HTTPException(status_code=409, detail="This option already exists in that filter.")
     return {"value": value, "label": label}
+
+
+@app.patch("/api/admin/directory-filters")
+def rename_directory_filter(
+    body: DirectoryOptionRename,
+    category: Literal["departments", "expertise", "campuses", "availability"],
+    value: str = Query(max_length=120),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("admin", "system_admin")),
+) -> dict[str, Any]:
+    source = directory_option_source(db, category, value)
+    if not source:
+        raise HTTPException(status_code=404, detail="Directory option not found.")
+    label = " ".join(body.label.split())
+    if len(label) < 2:
+        raise HTTPException(status_code=422, detail="Enter a name of at least two characters.")
+    current = directory_filter_options(db)[category]
+    for item in current:
+        item_value = item["value"] if isinstance(item, dict) else item
+        item_label = item["label"] if isinstance(item, dict) else item
+        if item_value != value and item_label.casefold() == label.casefold():
+            raise HTTPException(status_code=409, detail="This option already exists in that filter.")
+    if source[0] == "default":
+        key, override = source[1]
+        if override:
+            override.value = label
+            override.updated_at = datetime.now(timezone.utc)
+        else:
+            db.add(SiteSetting(key=key, value=label))
+    else:
+        option = source[1]
+        option.label = label
+        if category != "availability":
+            option.value = label
+    if category != "availability":
+        rename_directory_references(db, category, value, label)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This option already exists in that filter.")
+    return {"value": value if category == "availability" else label, "label": label}
+
+
+@app.delete("/api/admin/directory-filters", status_code=204)
+def remove_directory_filter(
+    category: Literal["departments", "expertise", "campuses", "availability"],
+    value: str = Query(max_length=120),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_roles("admin", "system_admin")),
+) -> Response:
+    source = directory_option_source(db, category, value)
+    if not source:
+        raise HTTPException(status_code=404, detail="Directory option not found.")
+    if len(directory_filter_options(db)[category]) <= 1:
+        raise HTTPException(status_code=409, detail="Keep at least one option in this filter.")
+    if source[0] == "default":
+        key, override = source[1]
+        if override:
+            override.value = "__deleted__"
+            override.updated_at = datetime.now(timezone.utc)
+        else:
+            db.add(SiteSetting(key=key, value="__deleted__"))
+    else:
+        db.delete(source[1])
+    db.commit()
+    return Response(status_code=204)
 
 
 @app.get("/api/admin/users")

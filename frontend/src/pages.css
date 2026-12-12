@@ -211,7 +211,15 @@
 .admin-filter-card h3 { margin: 0 0 4px; color: #243b63; font-size: 15px; }
 .admin-filter-card p { min-height: 38px; margin: 0 0 12px; color: #71809a; font-size: 13px; line-height: 1.45; }
 .admin-filter-options { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 7px; min-height: 74px; margin-bottom: 15px; }
-.admin-filter-options span { padding: 5px 9px; border-radius: 99px; background: #eaf1ff; color: #2457bf; font-size: 12px; font-weight: 600; }
+.admin-filter-item { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 3px 4px 3px 9px; border: 1px solid #dce7fb; border-radius: 9px; background: #eaf1ff; }
+.admin-filter-item > span { margin-right: 4px; color: #2457bf; font-size: 12px; font-weight: 600; }
+.admin-filter-icon { display: grid; width: 25px; height: 25px; flex: 0 0 25px; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #5573a9; cursor: pointer; }
+.admin-filter-icon:hover { background: #d4e2ff; color: #174dc1; }
+.admin-filter-icon:disabled { opacity: .45; cursor: default; }
+.admin-filter-remove:hover { background: #ffe5e8; color: #b33549; }
+.admin-filter-item-editing { flex: 1 1 100%; padding: 5px; background: #fff; }
+.admin-filter-edit { display: flex; align-items: center; gap: 5px; width: 100%; }
+.admin-filter-edit input { min-width: 0; flex: 1; height: 30px; }
 .admin-filter-card form > label { display: block; margin-bottom: 6px; color: #354761; font-size: 12px; font-weight: 700; }
 .admin-filter-card form > div { display: flex; gap: 8px; }
 .admin-filter-card input { min-width: 0; flex: 1; height: 38px; padding: 0 10px; border: 1px solid #d7e1f1; border-radius: 8px; background: #fff; color: #233656; font: inherit; }
