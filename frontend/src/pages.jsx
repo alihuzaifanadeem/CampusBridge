@@ -817,7 +817,6 @@ export function SchedulePage() {
 
 function CollaborationCard({ item, user, respondCollaboration }) {
   const isOwnRequest = item.author?.id === user.id
-  const [expanded, setExpanded] = useState(false)
   return <article id={`collaboration-${item.id}`} className={`collab-card priority-border-${item.priority}`}>
     <div className="collab-author"><Avatar user={item.author} size="sm" /><div><strong>{item.author?.full_name}</strong><small>{item.author?.designation || 'Faculty'} · {item.author?.department}</small></div><span className={`priority-badge priority-badge-${item.priority}`}>{item.priority} priority</span></div>
     <span className="collab-type">{item.category}</span>
@@ -825,8 +824,7 @@ function CollaborationCard({ item, user, respondCollaboration }) {
     <p className="collab-summary">{item.description}</p>
     <div className="collab-info-grid"><div><small>Department</small><strong>{item.department || item.author?.department}</strong></div><div><small>Research area</small><strong>{item.research_area || 'Interdisciplinary'}</strong></div><div><small>Required expertise</small><strong>{item.expertise_needed || 'Open to discussion'}</strong></div><div><small>Duration</small><strong>{item.duration || 'To be agreed'}</strong></div></div>
     <div className="collab-card-footer"><span><MapPin size={13} />{item.campus}</span><span><Clock3 size={13} />Posted {formatDate(item.created_at)}</span><span><UsersRound size={13} />{item.interested_count || 0} interested</span>{item.deadline && <span><CalendarDays size={13} />Deadline {item.deadline}</span>}</div>
-    <div className="collab-actions">{!isOwnRequest && <button className="button button-primary button-small" disabled={item.accepted} onClick={() => respondCollaboration(item.id)}><MessageCircle size={14} />{item.accepted ? 'Connected' : 'Accept & connect'}</button>}<button type="button" className="button button-secondary button-small" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><Eye size={14} />{expanded ? 'Hide details' : 'View full details'}<ChevronDown size={14} className={expanded ? 'collab-chevron-open' : ''} /></button></div>
-    {expanded && <div className="collab-detail-content"><h4>About this opportunity</h4><p>{item.description}</p>{item.author?.email && <div className="collab-contact"><Avatar user={item.author} size="sm" /><div><strong>{item.author?.full_name}</strong><small>{item.author.email}</small></div><a className="button button-secondary button-small" href={`mailto:${item.author.email}?subject=${encodeURIComponent(item.title)}`}><Mail size={14} />Email faculty</a></div>}</div>}
+    {(!isOwnRequest || item.author?.email) && <div className="collab-actions">{!isOwnRequest && <button className="button button-primary button-small" disabled={item.accepted} onClick={() => respondCollaboration(item.id)}><MessageCircle size={14} />{item.accepted ? 'Connected' : 'Accept & connect'}</button>}{item.author?.email && <a className="button button-secondary button-small" href={`mailto:${item.author.email}?subject=${encodeURIComponent(item.title)}`}><Mail size={14} />Email faculty</a>}</div>}
   </article>
 }
 
