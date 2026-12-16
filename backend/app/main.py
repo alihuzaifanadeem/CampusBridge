@@ -722,7 +722,8 @@ def list_posts(
 
 @app.post("/api/posts", status_code=201)
 def create_post(body: PostCreate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
-    post = Post(author_id=user.id, title=body.title.strip(), content=body.content.strip(), category=body.category, campus=body.campus, visibility=body.visibility, tags=body.tags)
+    post = Post(author_id=user.id, title=body.title.strip(), content=body.content.strip(), category=body.category, campus=body.campus, visibility=body.visibility, tags=body.tags,
+                resources=[resource.model_dump() if isinstance(resource, PostResource) else resource for resource in body.resources])
     db.add(post)
     db.commit()
     db.refresh(post)

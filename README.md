@@ -62,7 +62,7 @@ Google/Microsoft sign-in appears when registered provider credentials are config
 - Student, faculty, and alumni identity badges and profile views.
 - Account signup requests are held for admin review before a user account is created; student requests require a university student ID and front/back card images that admins can inspect before approval. Card images are stored privately in PostgreSQL while pending and deleted after approval or rejection.
 - Searchable faculty directory with department, expertise, campus, and availability filters.
-- Academic feed with campus/category filtering, post creation, resource links, comments, likes, saves, and a saved-discussions view.
+- Academic feed with campus/category filtering, post creation, image and document attachments, comments, likes, saves, and a saved-discussions view. Uploaded images appear directly in feed posts; posts without images keep a text-only layout. Images and documents can be up to 20 MB each, with up to five attachments per post. Attachments persist in the Docker `campusbridge-media` volume; their metadata is stored with each post in PostgreSQL.
 - Refresh the home feed without reloading the application with the feed refresh button or by double-clicking **Home feed**.
 - Student consultation requests and faculty approval, decline, and reschedule actions. To suggest a new time, faculty choose a 30-minute slot inside a published consultation block; the request stays pending until that slot is submitted. The proposed day and time then appear on both accounts. Students can accept it, request another working day and time, or cancel.
 - Faculty availability, weekly schedule blocks, and a student-facing profile preview.
