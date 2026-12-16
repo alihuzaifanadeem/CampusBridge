@@ -334,12 +334,37 @@ function CampusFilterGroup({ options, value, onChange }) {
   return <FilterSection title="Campus location">{[['', 'All campuses'], ...options.map(option => [option, option])].map(([campus, label]) => <label key={label} className="filter-option"><input type="radio" name="faculty-campus" checked={value === campus} onChange={() => onChange(campus)} /><span>{label}</span></label>)}</FilterSection>
 }
 
-function FacultyCard({ person, availabilityOptions }) {
-  return <article className="faculty-card"><div className="faculty-card-top"><Avatar user={person} size="lg" /><div className="faculty-card-name"><div className="author-name-row"><strong>{person.full_name}</strong>{person.verified && <BadgeCheck className="verified-icon" size={16} />}</div><span>{person.designation || 'Faculty member'}</span><small>{person.department}</small></div><StatusPill status={person.availability} label={availabilityOptions.find(item => item.value === person.availability)?.label} /></div><div className="tag-row faculty-tags">{person.expertise?.slice(0, 3).map(item => <span className="topic-tag" key={item}>{item}</span>)}</div><div className="faculty-details"><div><GraduationCap size={14} /><span>{person.qualifications || person.program || 'Academic profile'}</span></div><div><Clock3 size={14} /><span>{person.years_experience ? `${person.years_experience} years experience` : person.semester || 'University community'}</span></div><div><FlaskConical size={14} /><span>Research: {person.expertise?.[0] || person.department}</span></div></div><div className="faculty-place"><div><MapPin size={14} /><span>{person.room ? `${person.room}, ` : ''}{person.campus}</span></div><div><Clock3 size={14} /><span>{person.availability === 'available' ? 'Consultation hours available' : 'View schedule'}</span></div></div><div className="faculty-card-actions"><Link className="button button-primary button-small" to={`/faculty/${person.id}`}>View profile</Link><Link className="button button-secondary button-small" to={`/faculty/${person.id}`}><MessageCircle size={14} />Consult</Link></div></article>
+function ConsultationRequestDialog({ faculty, onClose }) {
+  const { createGuidance } = useCampusBridge()
+  const [form, setForm] = useState({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' })
+  const [busy, setBusy] = useState(false)
+  const facultyWorkingDays = weekdays.filter(day => !(faculty.schedule || []).some(slot => slot.day === day && slot.off))
+  useEffect(() => {
+    const closeOnEscape = event => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+  const submit = async event => {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    try {
+      const requested_slot = `${form.preferred_day}${form.preferred_time ? ` · ${form.preferred_time}` : ''}`
+      await createGuidance({ topic: form.topic, message: form.message, requested_slot, faculty_id: faculty.id })
+      onClose()
+    } catch {
+      setBusy(false)
+    }
+  }
+  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="consultation-dialog-title"><div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2 id="consultation-dialog-title">Request a consultation</h2></div><button type="button" className="icon-button" aria-label="Close consultation form" onClick={onClose}><X size={18} /></button></div><div className="modal-person"><Avatar user={faculty} size="sm" /><div><strong>{faculty.full_name}</strong><small>{faculty.department} · {faculty.campus}</small></div></div><form onSubmit={submit} className="stack-form"><label>Topic<input autoFocus required minLength="3" maxLength="160" value={form.topic} onChange={event => setForm({ ...form, topic: event.target.value })} placeholder="e.g. Final year project proposal" /></label><label>What would you like to discuss?<textarea required minLength="10" maxLength="1000" rows="4" value={form.message} onChange={event => setForm({ ...form, message: event.target.value })} placeholder="Share a few details so the faculty member can prepare…" /></label><label>Preferred day<select value={form.preferred_day} onChange={event => setForm({ ...form, preferred_day: event.target.value })}><option>Flexible</option>{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label><label>Preferred timing<input type="time" value={form.preferred_time} onChange={event => setForm({ ...form, preferred_time: event.target.value })} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}><Send size={15} />{busy ? 'Sending…' : 'Send request'}</button></div></form></section></div>
+}
+
+function FacultyCard({ person, availabilityOptions, onConsult, canConsult }) {
+  return <article className="faculty-card"><div className="faculty-card-top"><Avatar user={person} size="lg" /><div className="faculty-card-name"><div className="author-name-row"><strong>{person.full_name}</strong>{person.verified && <BadgeCheck className="verified-icon" size={16} />}</div><span>{person.designation || 'Faculty member'}</span><small>{person.department}</small></div><StatusPill status={person.availability} label={availabilityOptions.find(item => item.value === person.availability)?.label} /></div><div className="tag-row faculty-tags">{person.expertise?.slice(0, 3).map(item => <span className="topic-tag" key={item}>{item}</span>)}</div><div className="faculty-details"><div><GraduationCap size={14} /><span>{person.qualifications || person.program || 'Academic profile'}</span></div><div><Clock3 size={14} /><span>{person.years_experience ? `${person.years_experience} years experience` : person.semester || 'University community'}</span></div><div><FlaskConical size={14} /><span>Research: {person.expertise?.[0] || person.department}</span></div></div><div className="faculty-place"><div><MapPin size={14} /><span>{person.room ? `${person.room}, ` : ''}{person.campus}</span></div><div><Clock3 size={14} /><span>{person.availability === 'available' ? 'Consultation hours available' : 'View schedule'}</span></div></div><div className="faculty-card-actions"><Link className="button button-primary button-small" to={`/faculty/${person.id}`}>View profile</Link>{canConsult && <button type="button" className="button button-secondary button-small" onClick={() => onConsult(person)}><MessageCircle size={14} />Consult</button>}</div></article>
 }
 
 export function DirectoryPage() {
-  const { users, searchQuery, setSearchQuery, directoryFilters } = useCampusBridge()
+  const { user, users, searchQuery, setSearchQuery, directoryFilters } = useCampusBridge()
   const campuses = ['All Campuses', ...directoryFilters.campuses]
   const faculty = users.filter(person => person.role === 'faculty' && person.verified)
   const [query, setQuery] = useState(searchQuery)
@@ -347,6 +372,7 @@ export function DirectoryPage() {
   const [expertise, setExpertise] = useState([])
   const [campusFilter, setCampusFilter] = useState('')
   const [availability, setAvailability] = useState('')
+  const [selectedFaculty, setSelectedFaculty] = useState(null)
   useEffect(() => setQuery(searchQuery), [searchQuery])
   const departmentsList = directoryFilters.departments
   const filtered = faculty.filter(person => (!query || `${person.full_name} ${person.department} ${person.designation} ${(person.expertise || []).join(' ')}`.toLowerCase().includes(query.toLowerCase())) && (!departments.length || departments.includes(person.department)) && (!expertise.length || expertise.some(item => person.expertise?.includes(item))) && (!campusFilter || person.campus === campusFilter) && (!availability || person.availability === availability))
@@ -355,23 +381,21 @@ export function DirectoryPage() {
     <div className="directory-search"><Search size={18} /><input value={query} onChange={e => setAndShareSearch(e.target.value)} placeholder="Search faculty by name, department, specialization, course, or research area…" /></div>
     <div className="directory-metrics"><Metric icon={UsersRound} value={faculty.length} label="Faculty profiles" tone="blue" /><Metric icon={FlaskConical} value={faculty.filter(item => item.expertise?.length).length} label="Profiles with expertise" tone="violet" /><Metric icon={MapPin} value={new Set(faculty.map(item => item.campus).filter(Boolean)).size} label="Campuses represented" tone="green" /><Metric icon={Activity} value={faculty.filter(item => item.availability === 'available').length} label="Available now" tone="teal" /></div>
     <div className="directory-content"><aside className="filters-column"><FilterGroup title="Department" options={departmentsList} values={departments} onChange={setDepartments} /><FilterGroup title="Areas of expertise" options={directoryFilters.expertise} values={expertise} onChange={setExpertise} /><CampusFilterGroup options={campuses.filter(item => item !== 'All Campuses')} value={campusFilter} onChange={setCampusFilter} /><FilterSection title="Faculty availability">{[{ value: '', label: 'All faculty' }, ...directoryFilters.availability].map(({ value, label }) => <label key={label} className="radio-option"><input type="radio" name="availability" checked={availability === value} onChange={() => setAvailability(value)} /><span className={`radio-dot radio-${['available', 'busy', 'away'].includes(value) ? value : value ? 'custom' : 'all'}`} /><span>{label}</span></label>)}</FilterSection></aside>
-      <section className="faculty-results"><div className="results-heading"><div><h2>Showing {filtered.length} faculty members</h2><span>Profiles are managed by verified faculty members.</span></div></div><div className="faculty-grid">{filtered.map(person => <FacultyCard key={person.id} person={person} availabilityOptions={directoryFilters.availability} />)}</div>{!filtered.length && <div className="empty-state"><UsersRound size={25} /><strong>No faculty match these filters</strong><p>Clear a filter or try another research area.</p></div>}</section></div>
+      <section className="faculty-results"><div className="results-heading"><div><h2>Showing {filtered.length} faculty members</h2><span>Profiles are managed by verified faculty members.</span></div></div><div className="faculty-grid">{filtered.map(person => <FacultyCard key={person.id} person={person} availabilityOptions={directoryFilters.availability} canConsult={user.role === 'student'} onConsult={setSelectedFaculty} />)}</div>{!filtered.length && <div className="empty-state"><UsersRound size={25} /><strong>No faculty match these filters</strong><p>Clear a filter or try another research area.</p></div>}</section></div>
+    {selectedFaculty && <ConsultationRequestDialog key={selectedFaculty.id} faculty={selectedFaculty} onClose={() => setSelectedFaculty(null)} />}
   </div>
 }
 
 export function FacultyPage() {
   const { id } = useParams()
   const location = useLocation()
-  const { users, createGuidance, user, notify, directoryFilters } = useCampusBridge()
+  const { users, user, directoryFilters } = useCampusBridge()
   const faculty = users.find(person => String(person.id) === id) || users.find(person => person.role === 'faculty')
   const cameFromSchedule = location.state?.returnTo === 'schedule'
   const returnPath = cameFromSchedule ? '/schedule' : '/directory'
   const returnLabel = cameFromSchedule ? 'Back to schedule' : 'Back to directory'
   const [requestOpen, setRequestOpen] = useState(false)
-  const [form, setForm] = useState({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' })
-  const facultyWorkingDays = weekdays.filter(day => !(faculty?.schedule || []).some(slot => slot.day === day && slot.off))
   if (!faculty) return <div className="empty-state"><UsersRound size={28} /><strong>Faculty profile unavailable</strong><Link to="/directory">Return to the directory</Link></div>
-  const submit = async event => { event.preventDefault(); try { const requested_slot = form.preferred_day === 'Flexible' ? 'Flexible' : `${form.preferred_day}${form.preferred_time ? ` · ${form.preferred_time}` : ''}`; await createGuidance({ topic: form.topic, message: form.message, requested_slot, faculty_id: faculty.id }); setRequestOpen(false); setForm({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' }) } catch {} }
   const isFaculty = user.role === 'faculty'
   return <div className="profile-detail-page"><Link to={returnPath} className="back-link"><ArrowLeft size={16} />{returnLabel}</Link><div className="faculty-hero"><ProfileCover cover={faculty.profile_cover} className="faculty-hero-cover" label="Faculty profile" /><div className="faculty-hero-main"><Avatar user={faculty} size="xl" /><div className="faculty-hero-copy"><div className="faculty-hero-name"><h1>{faculty.full_name}</h1>{faculty.verified && <span className="verified-chip"><BadgeCheck size={14} />Verified faculty</span>}</div><p>{faculty.designation || 'Faculty member'} · {faculty.department}</p><div className="tag-row">{faculty.expertise?.map(item => <span className="topic-tag" key={item}>{item}</span>)}</div></div><StatusPill status={faculty.availability} label={directoryFilters.availability.find(item => item.value === faculty.availability)?.label} /></div></div>
     <div className="faculty-profile-grid"><div className="profile-main-column"><section className="panel profile-about"><SectionTitle icon={GraduationCap} title="Academic profile" /><p>{faculty.bio || 'Faculty profile information will be added by the member.'}</p><div className="credential-grid"><div><span>Qualifications</span><strong>{faculty.qualifications || 'Not provided'}</strong></div><div><span>Teaching experience</span><strong>{faculty.years_experience ? `${faculty.years_experience} years` : 'Not provided'}</strong></div><div><span>Department</span><strong>{faculty.department}</strong></div><div><span>Campus</span><strong>{faculty.campus}</strong></div></div></section>
@@ -381,7 +405,7 @@ export function FacultyPage() {
         <section className="panel contact-panel"><SectionTitle icon={MapPin} title="Contact & location" /><div><MapPin size={15} /><span>{faculty.room ? `${faculty.room}, ` : ''}{faculty.campus}</span></div><div><GraduationCap size={15} /><span>{faculty.building || faculty.department}</span></div><div><MessageCircle size={15} /><span>{faculty.office_extension || 'Contact details shared after a request is accepted.'}</span></div></section>
         {isFaculty && faculty.id !== user.id && <section className="panel"><strong>Faculty network</strong><p className="muted-small">Connect through a cross-department collaboration request.</p><Link to="/collaborations" className="button button-secondary full-width">Browse collaborations</Link></section>}
       </aside></div>
-    {requestOpen && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setRequestOpen(false)}><div className="modal-card"><div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2>Request a consultation</h2></div><button className="icon-button" onClick={() => setRequestOpen(false)}><X size={18} /></button></div><div className="modal-person"><Avatar user={faculty} size="sm" /><div><strong>{faculty.full_name}</strong><small>{faculty.department} · {faculty.campus}</small></div></div><form onSubmit={submit} className="stack-form"><label>Topic<input required minLength="3" maxLength="160" value={form.topic} onChange={e => setForm({ ...form, topic: e.target.value })} placeholder="e.g. Final year project proposal" /></label><label>What would you like to discuss?<textarea required minLength="10" maxLength="1000" rows="4" value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} placeholder="Share a few details so the faculty member can prepare…" /></label><label>Preferred day<select value={form.preferred_day} onChange={e => setForm({ ...form, preferred_day: e.target.value })}><option>Flexible</option>{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label><label>Preferred timing<input type="time" value={form.preferred_time} onChange={e => setForm({ ...form, preferred_time: e.target.value })} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={() => setRequestOpen(false)}>Cancel</button><button className="button button-primary"><Send size={15} />Send request</button></div></form></div></div>}
+    {requestOpen && <ConsultationRequestDialog faculty={faculty} onClose={() => setRequestOpen(false)} />}
   </div>
 }
 
