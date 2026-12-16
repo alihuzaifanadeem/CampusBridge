@@ -5,6 +5,16 @@ from .connection import Base, engine
 from . import models  # register metadata
 
 
+def repair_legacy_guidance_requests(connection):
+    """Older releases could mark a request rescheduled without recording a time."""
+    return connection.execute(text("""
+        UPDATE guidance_requests
+        SET status = 'pending'
+        WHERE status = 'rescheduled'
+          AND (suggested_day = '' OR suggested_time = '')
+    """)).rowcount
+
+
 def migrate():
     Base.metadata.create_all(bind=engine)
     with engine.begin() as connection:
@@ -18,6 +28,7 @@ def migrate():
             "ALTER TABLE guidance_requests ADD COLUMN IF NOT EXISTS suggested_time VARCHAR(5) NOT NULL DEFAULT ''",
         ):
             connection.execute(text(statement))
+        repair_legacy_guidance_requests(connection)
         password = os.environ['APP_DB_PASSWORD']
         if len(password) < 32 or not all(c.isalnum() or c in '-_' for c in password):
             raise RuntimeError('APP_DB_PASSWORD must be a strong URL-safe generated secret.')

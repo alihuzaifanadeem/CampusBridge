@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import main
 from app.database import GuidanceRequest, User, engine
+from app.database.migrate import repair_legacy_guidance_requests
 
 
 class GuidanceRescheduleTests(unittest.TestCase):
@@ -57,6 +58,9 @@ class GuidanceRescheduleTests(unittest.TestCase):
                     old_request = GuidanceRequest(requester_id=student.id, faculty_id=faculty.id, topic="Older request", message="Please review my work.", status="rescheduled")
                     db.add(old_request)
                     db.flush()
+                    self.assertGreaterEqual(repair_legacy_guidance_requests(db.connection()), 1)
+                    db.refresh(old_request)
+                    self.assertEqual(old_request.status, "pending")
                     with self.assertRaises(HTTPException):
                         main.update_guidance(old_request.id, main.RequestStatusUpdate(status="approved"), db, student)
                     repaired = main.update_guidance(old_request.id, main.RequestStatusUpdate(status="rescheduled", suggested_day="Monday", suggested_time="10:00"), db, faculty)

@@ -718,18 +718,29 @@ function StudentTimeDialog({ requestItem, onClose, onUpdate }) {
 
 export function RequestsPage() {
   const location = useLocation()
-  const { user, guidance, users, createGuidance, updateGuidance } = useCampusBridge()
+  const { user, guidance, users, isLive, createGuidance, updateGuidance, refreshGuidance } = useCampusBridge()
   const [modal, setModal] = useState(false)
   const [rescheduleRequest, setRescheduleRequest] = useState(null)
   const [studentTimeRequest, setStudentTimeRequest] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [form, setForm] = useState({ faculty_id: '', topic: '', message: '', requested_slot: 'Flexible' })
   const isFaculty = user.role === 'faculty'
   const list = guidance.filter(item => isFaculty ? item.faculty?.id === user.id : item.requester?.id === user.id)
+  useEffect(() => {
+    if (!isLive) return
+    const refresh = () => { if (document.visibilityState === 'visible') refreshGuidance() }
+    refresh()
+    const timer = window.setInterval(refresh, 20000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
+  }, [isLive, refreshGuidance])
   useEffect(() => { const targetId = decodeURIComponent(location.hash.slice(1)); if (targetId) requestAnimationFrame(() => document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' })) }, [location.hash, list.length])
   const submit = async event => { event.preventDefault(); try { await createGuidance({ ...form, faculty_id: Number(form.faculty_id) }); setModal(false); setForm({ faculty_id: '', topic: '', message: '', requested_slot: 'Flexible' }) } catch {} }
+  const refreshRequests = async () => { setRefreshing(true); await refreshGuidance(true); setRefreshing(false) }
   return <div className="requests-page"><PageHeading eyebrow="Academic guidance" title={isFaculty ? 'Consultation requests' : 'Assistance requests'} description={isFaculty ? 'Review and respond to student requests for your guidance.' : 'Keep track of mentorship and consultation requests you have sent.'} action={user.role === 'student' && <button className="button button-primary" onClick={() => setModal(true)}><Plus size={16} />New request</button>} />
     <div className="request-summary"><Metric icon={CircleHelp} value={list.length} label="Total requests" tone="blue" /><Metric icon={Clock3} value={list.filter(item => item.status === 'pending').length} label="Awaiting response" tone="amber" /><Metric icon={CheckCircle2} value={list.filter(item => item.status === 'approved').length} label="Approved" tone="green" /></div>
-    <section className="panel request-list-panel"><div className="list-heading"><div><h2>{isFaculty ? 'Your incoming requests' : 'Your requests'}</h2><p>Request details are shared only with the student and faculty member.</p></div><button className="sort-control"><ArrowDownUp size={14} />Recent first</button></div>
+    <section className="panel request-list-panel"><div className="list-heading"><div><h2>{isFaculty ? 'Your incoming requests' : 'Your requests'}</h2><p>Request details are shared only with the student and faculty member.</p></div><button className="sort-control" type="button" onClick={refreshRequests} disabled={refreshing || !isLive}><RefreshCw size={14} />{refreshing ? 'Refreshing…' : 'Refresh requests'}</button></div>
       <div className="request-list">{list.map(item => {
         const other = isFaculty ? item.requester : item.faculty
         const hasSuggestion = Boolean(item.suggested_day && item.suggested_time)
@@ -740,6 +751,7 @@ export function RequestsPage() {
             <p>{item.message}</p>
             <div className="request-card-meta"><span><CalendarDays size={14} />{isFaculty ? 'Student prefers' : 'Your preferred time'}: {preferredSlotLabel(item.requested_slot)}</span><span><Clock3 size={14} />{formatDate(item.created_at)}</span></div>
             {hasSuggestion && ['pending', 'rescheduled', 'approved'].includes(item.status) && <div className="request-proposal"><CalendarDays size={16} /><span><strong>{item.status === 'approved' ? 'Confirmed faculty time' : item.status === 'pending' ? 'Faculty previously suggested' : 'Faculty suggested'}</strong>{item.suggested_day} at {scheduleTimeLabel(item.suggested_time)}</span></div>}
+            {!isFaculty && item.status === 'pending' && !hasSuggestion && <p className="request-pending-note">Waiting for a faculty response. If a new time is suggested, it will appear here with an Accept button.</p>}
             {item.status === 'rescheduled' && !hasSuggestion && <div className="request-proposal request-proposal-missing"><CalendarDays size={16} /><span><strong>No faculty time recorded</strong>This request was rescheduled before a specific time was saved.</span></div>}
             {isFaculty && item.status === 'pending' && <div className="request-card-actions"><button className="button button-success button-small" onClick={() => updateGuidance(item.id, 'approved')}><Check size={14} />Approve</button><button className="button button-secondary button-small" onClick={() => setRescheduleRequest(item)}><CalendarDays size={14} />Suggest new time</button><button className="button button-danger-soft button-small" onClick={() => updateGuidance(item.id, 'declined')}><X size={14} />Decline</button></div>}
             {isFaculty && item.status === 'rescheduled' && <div className="request-card-actions"><button className="button button-secondary button-small" onClick={() => setRescheduleRequest(item)}><CalendarDays size={14} />{hasSuggestion ? 'Change suggested time' : 'Set suggested time'}</button></div>}

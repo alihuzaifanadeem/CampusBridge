@@ -198,6 +198,19 @@ export default function App() {
     setGuidance(items => [item, ...items]); notify('Your consultation request was sent.'); return item
   }
 
+  const refreshGuidance = useCallback(async (showToast = false) => {
+    if (!isLive || !['faculty', 'student'].includes(user?.role)) return null
+    try {
+      const latest = await request('/guidance-requests', {}, token)
+      setGuidance(latest)
+      if (showToast) notify('Consultation requests refreshed.')
+      return latest
+    } catch (error) {
+      if (showToast) notify(error.message || 'Could not refresh requests.', 'error')
+      return null
+    }
+  }, [isLive, user?.role, token, notify])
+
   const updateGuidance = async (id, change) => {
     const payload = typeof change === 'string' ? { status: change } : change
     if (isLive) {
@@ -291,7 +304,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto])
 
   return <Context.Provider value={value}>
     <Routes>

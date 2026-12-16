@@ -64,13 +64,19 @@ Google/Microsoft sign-in appears when registered provider credentials are config
 - Searchable faculty directory with department, expertise, campus, and availability filters.
 - Academic feed with campus/category filtering, post creation, resource links, comments, likes, saves, and a saved-discussions view.
 - Refresh the home feed without reloading the application with the feed refresh button or by double-clicking **Home feed**.
-- Student consultation requests and faculty approval, decline, and reschedule actions. To suggest a new time, faculty choose a 30-minute slot inside a published consultation block; the request stays pending until that slot is submitted. The proposed day and time then appear on both accounts. Students can accept it, request another working day and time, or cancel. Older rescheduled requests without a saved time are clearly identified so faculty can add one.
+- Student consultation requests and faculty approval, decline, and reschedule actions. To suggest a new time, faculty choose a 30-minute slot inside a published consultation block; the request stays pending until that slot is submitted. The proposed day and time then appear on both accounts. Students can accept it, request another working day and time, or cancel.
 - Faculty availability, weekly schedule blocks, and a student-facing profile preview.
 - Faculty-only cross-department collaboration requests and responses.
 - Admin account management, signup approval/rejection, faculty verification, account activation controls, and post moderation.
 - Each user can edit their own banner in **Profile settings → Profile banner**: choose a theme or upload a PNG, JPG, or WebP image (up to 2 MB; recommended 1600 × 300 px), set display width (320–2400 px) and height (100–500 px), then select **Save banner**. Images persist in `campusbridge-media` and each account's settings in PostgreSQL `users.profile_cover`. The authenticated `/api/auth/me/profile-cover` endpoint changes only the signed-in user's banner; the former admin shared-banner endpoint is removed.
 - Each signed-in user can upload or remove their own PNG, JPG, or WebP profile photo (up to 10 MB); photos appear on avatars throughout the app and persist in `campusbridge-media`.
 - Role-specific sidebar navigation in a fixed-height, independently scrollable sidebar.
+
+### Consultation time proposals
+
+Faculty use **Assistance requests → Suggest new time** to choose a day and start time from their published consultation hours. The request then shows the proposed time to the student with **Accept faculty time**, **Request another time**, and **Cancel request** actions. Accepting changes the request to Approved. A student's alternative returns it to Pending so faculty can respond again. The Assistance requests page checks for updates while open and focused, and **Refresh requests** fetches changes immediately without reloading the site.
+
+During migration, older requests marked Rescheduled without a saved faculty day or time return to Pending. No faculty time can be recovered from those records; the faculty member must submit a new suggestion before the student can accept it.
 
 ## Project structure
 

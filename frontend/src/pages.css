@@ -72,6 +72,7 @@
 .request-card-meta span, .queue-row span { display: inline-flex; align-items: center; gap: 4px; }
 .request-proposal { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; margin-top: 12px; padding: 10px 12px; border: 1px solid #cddfff; border-radius: 9px; background: #f2f7ff; color: #2857a7; }.request-proposal span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }.request-proposal strong { font-size: 12px; }
 .request-proposal-missing { border-color: #f5dbb0; background: #fffaf0; color: #926411; }
+.request-card-body > .request-pending-note { margin: 11px 0 0; color: #64758e; font-size: 13px; }
 .request-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
 .request-list > .empty-state { margin: 18px 0; }
 .saved-page .post-list { max-width: 810px; }.saved-page > .page-heading { max-width: 810px; }
