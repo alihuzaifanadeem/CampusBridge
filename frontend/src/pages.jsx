@@ -261,9 +261,8 @@ function PresentationPreview({ resource }) {
     return () => controller.abort()
   }, [url])
   return <section className="presentation-preview" aria-label={`Slides from ${name}`}>
-    <div className="presentation-preview-heading"><div><FileText size={18} /><strong>{name}</strong></div><a href={url} download={name}>Download presentation</a></div>
+    <div className="presentation-preview-heading"><div><FileText size={18} /><strong>{name}</strong>{!!pages && !error && <span className="presentation-slide-count">{page} / {pages}</span>}</div><a href={url} download={name}>Download presentation</a></div>
     {error ? <div className="presentation-preview-message">Slides could not be displayed. You can still download the presentation.</div> : pages ? <div className="presentation-slide"><img src={`${url}/slides/${page}`} alt={`${name}, slide ${page} of ${pages}`} loading="lazy" onError={() => setError(true)} />{page > 1 && <button className="presentation-slide-previous" type="button" onClick={() => setPage(current => current - 1)} aria-label="Previous slide"><ArrowLeft size={18} /></button>}{page < pages && <button className="presentation-slide-next" type="button" onClick={() => setPage(current => current + 1)} aria-label="Next slide"><ArrowRight size={18} /></button>}</div> : <div className="presentation-preview-message">Preparing slide preview…</div>}
-    {!!pages && !error && <div className="presentation-preview-footer"><span>Slide {page} of {pages}</span><div><button type="button" onClick={() => setPage(current => current - 1)} disabled={page === 1}>Previous</button><button type="button" onClick={() => setPage(current => current + 1)} disabled={page === pages}>Next</button></div></div>}
   </section>
 }
 
