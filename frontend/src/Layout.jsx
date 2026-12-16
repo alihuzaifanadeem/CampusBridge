@@ -5,7 +5,7 @@ import { Avatar, CampusMark, RoleBadge, Toast } from './components.jsx'
 import { useCampusBridge } from './App.jsx'
 
 export default function Layout() {
-  const { user, logout, toast, clearToast, searchQuery, setSearchQuery, refreshFeed } = useCampusBridge()
+  const { user, logout, toast, clearToast, searchQuery, setSearchQuery, refreshFeed, unreadNotificationCount } = useCampusBridge()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [accountMenu, setAccountMenu] = useState(false)
   const navigate = useNavigate()
@@ -37,7 +37,7 @@ export default function Layout() {
       <header className="topbar">
         <button className="icon-button mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu size={19} /></button>
         <label className="global-search"><Search size={17} /><input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search discussions, faculty, research topics..." /></label>
-        <div className="top-actions"><button className="icon-button notification-button" onClick={() => navigate('/notifications')} aria-label="Notifications"><Bell size={19} /><i /></button><button className="icon-button message-button" onClick={() => navigate('/requests')} aria-label="Assistance requests"><MessageCircle size={19} /></button><button className="button button-primary top-create" onClick={() => navigate('/create')}><FilePlus2 size={16} /><span>New post</span></button><button className="top-avatar" onClick={() => navigate('/profile')}><Avatar user={user} size="sm" /></button></div>
+        <div className="top-actions"><button className="icon-button notification-button" onClick={() => navigate('/notifications')} aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} unread` : 'Notifications'}><Bell size={19} />{unreadNotificationCount > 0 && <i aria-hidden="true" />}</button><button className="icon-button message-button" onClick={() => navigate('/requests')} aria-label="Assistance requests"><MessageCircle size={19} /></button><button className="button button-primary top-create" onClick={() => navigate('/create')}><FilePlus2 size={16} /><span>New post</span></button><button className="top-avatar" onClick={() => navigate('/profile')}><Avatar user={user} size="sm" /></button></div>
       </header>
       <div className="page-region"><Outlet /></div>
     </main>

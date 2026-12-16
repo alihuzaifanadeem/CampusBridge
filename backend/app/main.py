@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -30,6 +31,7 @@ from .database import (
     DirectoryOption,
     Comment,
     GuidanceRequest,
+    NotificationRead,
     Post,
     PostLike,
     SavedPost,
@@ -100,6 +102,18 @@ class DirectoryOptionCreate(BaseModel):
 
 class DirectoryOptionRename(BaseModel):
     label: str = Field(min_length=2, max_length=80)
+
+
+class NotificationReadUpdate(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=500)
+
+    @field_validator("keys")
+    @classmethod
+    def validate_keys(cls, keys: list[str]) -> list[str]:
+        unique = list(dict.fromkeys(keys))
+        if any(not re.fullmatch(r"(?:welcome|g-\d+-[a-z_]+|c-\d+)", key) for key in unique):
+            raise ValueError("Invalid notification key.")
+        return unique
 
 
 def directory_option_source(db: Session, category: str, value: str) -> tuple[str, Any] | None:
@@ -750,6 +764,20 @@ def toggle_saved(post_id: int, db: Session = Depends(get_db), user: User = Depen
         saved = True
     db.commit()
     return {"saved": saved}
+
+
+@app.get("/api/notifications/read")
+def list_read_notifications(db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, list[str]]:
+    keys = db.scalars(select(NotificationRead.notification_key).where(NotificationRead.user_id == user.id)).all()
+    return {"keys": list(keys)}
+
+
+@app.post("/api/notifications/read")
+def mark_notifications_read(body: NotificationReadUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, list[str]]:
+    rows = [{"user_id": user.id, "notification_key": key} for key in body.keys]
+    db.execute(insert(NotificationRead).values(rows).on_conflict_do_nothing(index_elements=["user_id", "notification_key"]))
+    db.commit()
+    return {"keys": body.keys}
 
 
 @app.get("/api/guidance-requests")

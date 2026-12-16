@@ -4,6 +4,7 @@ import Layout from './Layout.jsx'
 import { request, postJson, patchJson, putForm, setAccessToken, clearAccessToken, refreshSession, logoutSession } from './api.js'
 import { demoCollaborations, demoGuidance, demoPosts, demoUsers } from './demoData.js'
 import { defaultDirectoryFilters } from './directoryFilters.js'
+import { buildNotificationItems } from './notifications.js'
 import { AdminPage, CollaborationPage, CreatePostPage, DirectoryPage, FeedPage, FacultyPage, LoginPage, NotificationsPage, ProfilePage, PublicProfilePage, RequestsPage, SavedPage, SchedulePage, SettingsPage } from './pages.jsx'
 
 const Context = createContext(null)
@@ -34,11 +35,45 @@ export default function App() {
   const [users, setUsers] = useState([])
   const [guidance, setGuidance] = useState([])
   const [collaborations, setCollaborations] = useState([])
+  const [notificationReads, setNotificationReads] = useState({ userId: null, keys: [], ready: false })
   const [toast, setToast] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [directoryFilters, setDirectoryFilters] = useState(defaultDirectoryFilters)
   const [feedRefreshing, setFeedRefreshing] = useState(false)
   const isLive = Boolean(token && token !== 'demo')
+  const notificationUserId = user?.id
+  const notificationItems = useMemo(() => buildNotificationItems(user, guidance, collaborations), [user, guidance, collaborations])
+  const notificationReadKeys = useMemo(() => notificationReads.userId === notificationUserId ? notificationReads.keys : [], [notificationReads, notificationUserId])
+  const notificationReadReady = notificationReads.userId === notificationUserId && notificationReads.ready
+  const unreadNotificationCount = notificationReadReady ? notificationItems.filter(item => !notificationReadKeys.includes(item.key)).length : 0
+
+  useEffect(() => {
+    if (!notificationUserId) { setNotificationReads({ userId: null, keys: [], ready: false }); return }
+    let cancelled = false
+    setNotificationReads({ userId: notificationUserId, keys: [], ready: false })
+    if (isLive) {
+      request('/notifications/read', {}, token)
+        .then(data => { if (!cancelled) setNotificationReads(current => ({ userId: notificationUserId, keys: [...new Set([...(current.userId === notificationUserId ? current.keys : []), ...data.keys])], ready: true })) })
+        .catch(() => { if (!cancelled) setNotificationReads(current => ({ userId: notificationUserId, keys: current.userId === notificationUserId ? current.keys : [], ready: true })) })
+    } else {
+      const stored = restore(`cb.demo.notificationReads.${notificationUserId}`, [])
+      setNotificationReads({ userId: notificationUserId, keys: Array.isArray(stored) ? stored : [], ready: true })
+    }
+    return () => { cancelled = true }
+  }, [notificationUserId, isLive, token])
+
+  const markNotificationsRead = useCallback(async keys => {
+    if (!notificationUserId) return
+    const unique = [...new Set(keys)].filter(Boolean)
+    if (!unique.length) return
+    if (isLive) await postJson('/notifications/read', { keys: unique }, token)
+    else {
+      const storageKey = `cb.demo.notificationReads.${notificationUserId}`
+      const stored = restore(storageKey, [])
+      localStorage.setItem(storageKey, JSON.stringify([...new Set([...(Array.isArray(stored) ? stored : []), ...unique])]))
+    }
+    setNotificationReads(current => ({ userId: notificationUserId, keys: [...new Set([...(current.userId === notificationUserId ? current.keys : []), ...unique])], ready: true }))
+  }, [notificationUserId, isLive, token])
 
   const refreshDirectoryFilters = useCallback(async () => {
     const options = await request('/directory-filters')
@@ -253,7 +288,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, notify, updateProfileCover, updateProfilePhoto])
 
   return <Context.Provider value={value}>
     <Routes>

@@ -631,14 +631,11 @@ export function SavedPage() {
 }
 
 export function NotificationsPage() {
-  const { guidance, collaborations, user } = useCampusBridge()
-  const [read, setRead] = useState(false)
-  const items = [
-    ...guidance.filter(item => item.requester?.id === user.id || item.faculty?.id === user.id).map(item => ({ key: `g-${item.id}`, icon: CircleHelp, title: `Consultation request ${item.status}`, text: `${item.topic} · ${item.requester?.full_name} → ${item.faculty?.full_name}`, time: item.created_at, to: `/requests#consultation-${item.id}` })),
-    ...(user.role === 'faculty' ? collaborations.filter(item => item.author?.id === user.id).map(item => ({ key: `c-${item.id}`, icon: BriefcaseBusiness, title: 'Collaboration request published', text: item.title, time: item.created_at, to: `/collaborations#collaboration-${item.id}` })) : []),
-    { key: 'welcome', icon: GraduationCap, title: 'Welcome to CampusBridge', text: 'Your academic network brings students, faculty, and alumni together across campuses.', time: new Date().toISOString(), to: '/' },
-  ]
-  return <div className="notifications-page"><PageHeading eyebrow="Stay in the loop" title="Notifications" description="Updates about consultations, academic discussions, and collaboration." action={<button className="button button-secondary" onClick={() => setRead(true)}><Check size={15} />Mark all as read</button>} /><section className="panel notification-list">{items.map(item => <Link to={item.to} className="notification-item" key={item.key} onClick={() => setRead(true)}><span className="notification-icon"><item.icon size={17} /></span><div><strong>{item.title}</strong><p>{item.text}</p><small>{formatDate(item.time)}</small></div>{!read && <i className="notification-unread" />}</Link>)}</section></div>
+  const { notificationItems, notificationReadKeys, notificationReadReady, markNotificationsRead, notify } = useCampusBridge()
+  const readKeys = new Set(notificationReadKeys)
+  const icons = { guidance: CircleHelp, collaboration: BriefcaseBusiness, welcome: GraduationCap }
+  const markRead = keys => markNotificationsRead(keys).catch(error => notify(error.message || 'Could not mark notifications as read.', 'error'))
+  return <div className="notifications-page"><PageHeading eyebrow="Stay in the loop" title="Notifications" description="Updates about consultations, academic discussions, and collaboration." action={<button className="button button-secondary" disabled={!notificationReadReady} onClick={() => markRead(notificationItems.filter(item => !readKeys.has(item.key)).map(item => item.key))}><Check size={15} />Mark all as read</button>} /><section className="panel notification-list">{notificationItems.map(item => { const Icon = icons[item.kind]; return <Link to={item.to} className="notification-item" key={item.key} onClick={() => { if (!readKeys.has(item.key)) markRead([item.key]) }}><span className="notification-icon"><Icon size={17} /></span><div><strong>{item.title}</strong><p>{item.text}</p><small>{formatDate(item.time)}</small></div>{notificationReadReady && !readKeys.has(item.key) && <i className="notification-unread" />}</Link> })}</section></div>
 }
 
 function OAuthConnections() {

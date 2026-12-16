@@ -125,6 +125,14 @@ class SavedPost(Base):
     post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
 
 
+class NotificationRead(Base):
+    __tablename__ = "notification_reads"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    notification_key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 class GuidanceRequest(Base):
     __tablename__ = "guidance_requests"
 
