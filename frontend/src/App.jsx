@@ -201,10 +201,13 @@ export default function App() {
   const updateGuidance = async (id, change) => {
     const payload = typeof change === 'string' ? { status: change } : change
     if (isLive) {
-      try { const updated = await patchJson(`/guidance-requests/${id}`, payload, token); setGuidance(items => items.map(item => item.id === id ? updated : item)); notify(payload.status ? `Request ${payload.status}.` : 'Your updated preferred time was sent to the faculty member.'); return }
-      catch (error) { notify(error.message, 'error'); return }
+      try { const updated = await patchJson(`/guidance-requests/${id}`, payload, token); setGuidance(items => items.map(item => item.id === id ? updated : item)); notify(payload.status === 'rescheduled' ? 'Your proposed time was sent to the student.' : payload.status ? `Request ${payload.status}.` : 'Your updated preferred time was sent to the faculty member.'); return updated }
+      catch (error) { notify(error.message, 'error'); return null }
     }
-    setGuidance(items => items.map(item => item.id === id ? { ...item, ...payload, status: payload.status || 'pending' } : item)); notify(payload.status ? `Request ${payload.status}.` : 'Your updated preferred time was sent to the faculty member.')
+    const updated = guidance.find(item => item.id === id)
+    if (!updated) return null
+    const next = { ...updated, ...payload, status: payload.status || 'pending' }
+    setGuidance(items => items.map(item => item.id === id ? next : item)); notify(payload.status ? `Request ${payload.status}.` : 'Your updated preferred time was sent to the faculty member.'); return next
   }
 
   const createCollaboration = async payload => {

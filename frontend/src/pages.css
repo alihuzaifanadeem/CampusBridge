@@ -70,6 +70,7 @@
 .request-card-body > p { margin: 8px 0; color: #617087; font-size: 12px; line-height: 1.55; }
 .request-card-meta { display: flex; flex-wrap: wrap; gap: 13px; color: #8491a4; font-size: 12px; }
 .request-card-meta span, .queue-row span { display: inline-flex; align-items: center; gap: 4px; }
+.request-proposal { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; margin-top: 12px; padding: 10px 12px; border: 1px solid #cddfff; border-radius: 9px; background: #f2f7ff; color: #2857a7; }.request-proposal span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }.request-proposal strong { font-size: 12px; }
 .request-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
 .request-list > .empty-state { margin: 18px 0; }
 .saved-page .post-list { max-width: 810px; }.saved-page > .page-heading { max-width: 810px; }
@@ -307,6 +308,7 @@
 .modal-person { display: flex; align-items: center; gap: 8px; padding: 9px; margin-bottom: 15px; border: 1px solid #e9edf2; border-radius: 9px; background: #fafbfd; }.modal-person > div { display: flex; flex-direction: column; gap: 3px; }.modal-person strong { color: #374760; font-size: 12px; }.modal-person small { color: #8390a3; font-size: 12px; }
 .stack-form label > small { color: #8a96a7; font-size: 12px; font-weight: 400; }.stack-form input, .stack-form select, .stack-form textarea { min-height: 38px; }.stack-form textarea { min-height: 85px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 7px; padding-top: 3px; }
+.reschedule-help, .reschedule-empty p { margin: 0; color: #63758f; font-size: 13px; line-height: 1.55; }.reschedule-empty { display: flex; flex-direction: column; gap: 18px; }
 
 /* Responsive layout */
 @media (max-width: 1180px) {

@@ -142,6 +142,8 @@ class GuidanceRequest(Base):
     topic: Mapped[str] = mapped_column(String(160))
     message: Mapped[str] = mapped_column(Text)
     requested_slot: Mapped[str] = mapped_column(String(120), default="Flexible")
+    suggested_day: Mapped[str] = mapped_column(String(12), default="")
+    suggested_time: Mapped[str] = mapped_column(String(5), default="")
     status: Mapped[str] = mapped_column(String(24), default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

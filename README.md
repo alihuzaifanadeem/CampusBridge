@@ -64,7 +64,7 @@ Google/Microsoft sign-in appears when registered provider credentials are config
 - Searchable faculty directory with department, expertise, campus, and availability filters.
 - Academic feed with campus/category filtering, post creation, resource links, comments, likes, saves, and a saved-discussions view.
 - Refresh the home feed without reloading the application with the feed refresh button or by double-clicking **Home feed**.
-- Student consultation requests and faculty approval, decline, and reschedule actions.
+- Student consultation requests and faculty approval, decline, and reschedule actions. To suggest a new time, faculty choose a 30-minute slot inside a published consultation block; the request stays pending until that slot is submitted. The proposed day and time then appear on both accounts. Students can update their preferred time or cancel the request.
 - Faculty availability, weekly schedule blocks, and a student-facing profile preview.
 - Faculty-only cross-department collaboration requests and responses.
 - Admin account management, signup approval/rejection, faculty verification, account activation controls, and post moderation.

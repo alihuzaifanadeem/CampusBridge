@@ -250,6 +250,8 @@ class GuidanceCreate(BaseModel):
 class RequestStatusUpdate(BaseModel):
     status: Literal["approved", "declined", "rescheduled", "cancelled"] | None = None
     requested_slot: str | None = Field(default=None, max_length=120)
+    suggested_day: Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] | None = None
+    suggested_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
 
 class CollaborationCreate(BaseModel):
@@ -363,6 +365,8 @@ def guidance_dict(item: GuidanceRequest) -> dict[str, Any]:
         "topic": item.topic,
         "message": item.message,
         "requested_slot": item.requested_slot,
+        "suggested_day": item.suggested_day,
+        "suggested_time": item.suggested_time,
         "status": item.status,
         "created_at": item.created_at.isoformat(),
         "requester": user_dict(item.requester),
@@ -803,6 +807,37 @@ def create_guidance(body: GuidanceCreate, db: Session = Depends(get_db), user: U
     return guidance_dict(item)
 
 
+def _schedule_minutes(value: str | None) -> int | None:
+    if not value:
+        return None
+    for pattern in ("%H:%M", "%I:%M %p"):
+        try:
+            parsed = datetime.strptime(value.strip(), pattern)
+            return parsed.hour * 60 + parsed.minute
+        except ValueError:
+            pass
+    return None
+
+
+def _within_consultation_hours(faculty: User, day: str, time: str) -> bool:
+    schedule = faculty.schedule or []
+    if any(slot.get("off") and slot.get("day") == day for slot in schedule):
+        return False
+    proposed = _schedule_minutes(time)
+    if proposed is None:
+        return False
+    for slot in schedule:
+        if slot.get("day") != day or slot.get("kind") != "consultation" or slot.get("off"):
+            continue
+        start = _schedule_minutes(slot.get("start_time") or slot.get("time"))
+        end = _schedule_minutes(slot.get("end_time"))
+        if start is not None and end is None:
+            end = start + 60  # Legacy schedule blocks have a start time only.
+        if start is not None and end is not None and start <= proposed and proposed + 30 <= end:
+            return True
+    return False
+
+
 @app.patch("/api/guidance-requests/{request_id}")
 def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
     item = db.get(GuidanceRequest, request_id)
@@ -813,9 +848,21 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
             item.status = "cancelled"
         elif body.requested_slot is not None and item.status == "rescheduled":
             item.requested_slot = body.requested_slot.strip() or "Flexible"
+            item.suggested_day = ""
+            item.suggested_time = ""
             item.status = "pending"
         else:
             raise HTTPException(status_code=400, detail="Only rescheduled requests can be updated by the student.")
+    elif body.status == "rescheduled":
+        if item.status != "pending" or not body.suggested_day or not body.suggested_time:
+            raise HTTPException(status_code=400, detail="Choose a consultation day and time before rescheduling a pending request.")
+        if not _within_consultation_hours(user, body.suggested_day, body.suggested_time):
+            raise HTTPException(status_code=400, detail="Choose a 30-minute time within your published consultation hours.")
+        item.suggested_day = body.suggested_day
+        item.suggested_time = body.suggested_time
+        item.status = "rescheduled"
+    elif body.suggested_day is not None or body.suggested_time is not None:
+        raise HTTPException(status_code=400, detail="A suggested time requires a rescheduled status.")
     elif body.status is not None:
         item.status = body.status
     db.commit()

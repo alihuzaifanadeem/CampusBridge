@@ -14,6 +14,8 @@ def migrate():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS athletics JSONB NOT NULL DEFAULT '{}'::jsonb",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_cover JSONB NOT NULL DEFAULT '{}'::jsonb",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS academic_progress JSONB NOT NULL DEFAULT '{}'::jsonb",
+            "ALTER TABLE guidance_requests ADD COLUMN IF NOT EXISTS suggested_day VARCHAR(12) NOT NULL DEFAULT ''",
+            "ALTER TABLE guidance_requests ADD COLUMN IF NOT EXISTS suggested_time VARCHAR(5) NOT NULL DEFAULT ''",
         ):
             connection.execute(text(statement))
         password = os.environ['APP_DB_PASSWORD']
