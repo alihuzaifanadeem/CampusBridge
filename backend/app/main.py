@@ -34,6 +34,7 @@ from .database import (
     DirectoryOption,
     Comment,
     GuidanceRequest,
+    NotificationDismissed,
     NotificationRead,
     Post,
     PostLike,
@@ -872,6 +873,20 @@ def list_read_notifications(db: Session = Depends(get_db), user: User = Depends(
 def mark_notifications_read(body: NotificationReadUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, list[str]]:
     rows = [{"user_id": user.id, "notification_key": key} for key in body.keys]
     db.execute(insert(NotificationRead).values(rows).on_conflict_do_nothing(index_elements=["user_id", "notification_key"]))
+    db.commit()
+    return {"keys": body.keys}
+
+
+@app.get("/api/notifications/dismissed")
+def list_dismissed_notifications(db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, list[str]]:
+    keys = db.scalars(select(NotificationDismissed.notification_key).where(NotificationDismissed.user_id == user.id)).all()
+    return {"keys": list(keys)}
+
+
+@app.post("/api/notifications/dismissed")
+def dismiss_notifications(body: NotificationReadUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, list[str]]:
+    rows = [{"user_id": user.id, "notification_key": key} for key in body.keys]
+    db.execute(insert(NotificationDismissed).values(rows).on_conflict_do_nothing(index_elements=["user_id", "notification_key"]))
     db.commit()
     return {"keys": body.keys}
 

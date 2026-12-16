@@ -902,11 +902,29 @@ export function SavedPage() {
 }
 
 export function NotificationsPage() {
-  const { notificationItems, notificationReadKeys, notificationReadReady, markNotificationsRead, notify } = useCampusBridge()
+  const { notificationItems, notificationReadKeys, notificationReadReady, markNotificationsRead, dismissNotifications, notify } = useCampusBridge()
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [busy, setBusy] = useState(false)
   const readKeys = new Set(notificationReadKeys)
   const icons = { guidance: CircleHelp, collaboration: BriefcaseBusiness, welcome: GraduationCap }
   const markRead = keys => markNotificationsRead(keys).catch(error => notify(error.message || 'Could not mark notifications as read.', 'error'))
-  return <div className="notifications-page"><PageHeading eyebrow="Stay in the loop" title="Notifications" description="Updates about consultations, academic discussions, and collaboration." action={<button className="button button-secondary" disabled={!notificationReadReady} onClick={() => markRead(notificationItems.filter(item => !readKeys.has(item.key)).map(item => item.key))}><Check size={15} />Mark all as read</button>} /><section className="panel notification-list">{notificationItems.map(item => { const Icon = icons[item.kind]; return <Link to={item.to} className="notification-item" key={item.key} onClick={() => { if (!readKeys.has(item.key)) markRead([item.key]) }}><span className="notification-icon"><Icon size={17} /></span><div><strong>{item.title}</strong><p>{item.text}</p><small>{formatDate(item.time)}</small></div>{notificationReadReady && !readKeys.has(item.key) && <i className="notification-unread" />}</Link> })}</section></div>
+  const dismiss = async keys => {
+    setBusy(true)
+    try {
+      await dismissNotifications(keys)
+      setConfirmClear(false)
+      notify(keys.length === 1 ? 'Notification removed from your inbox.' : 'Notification inbox cleared.')
+    } catch (error) {
+      notify(error.message || 'Could not clear notifications.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="notifications-page">
+    <PageHeading eyebrow="Stay in the loop" title="Notifications" description="Updates about consultations, academic discussions, and collaboration." action={<div className="notification-heading-actions"><button type="button" className="button button-secondary" disabled={!notificationReadReady || busy || !notificationItems.some(item => !readKeys.has(item.key))} onClick={() => markRead(notificationItems.filter(item => !readKeys.has(item.key)).map(item => item.key))}><Check size={15} />Mark all as read</button><button type="button" className="button button-secondary notification-clear-button" disabled={!notificationReadReady || busy || !notificationItems.length} onClick={() => setConfirmClear(true)}><Trash2 size={15} />Clear all</button></div>} />
+    {confirmClear && <div className="notification-clear-confirm" role="group" aria-label="Clear notification inbox"><div><strong>Clear your notification inbox?</strong><p>This removes notifications from your inbox. Your requests and posts stay available.</p></div><div className="notification-clear-actions"><button type="button" className="button button-secondary" disabled={busy} onClick={() => setConfirmClear(false)}>Keep notifications</button><button type="button" className="button button-danger-soft" disabled={busy} onClick={() => dismiss(notificationItems.map(item => item.key))}>Clear {notificationItems.length} {notificationItems.length === 1 ? 'notification' : 'notifications'}</button></div></div>}
+    <section className="panel notification-list">{notificationItems.length ? notificationItems.map(item => { const Icon = icons[item.kind]; return <div className="notification-row" key={item.key}><Link to={item.to} className="notification-item" onClick={() => { if (!readKeys.has(item.key)) markRead([item.key]) }}><span className="notification-icon"><Icon size={17} /></span><div><strong>{item.title}</strong><p>{item.text}</p><small>{formatDate(item.time)}</small></div>{notificationReadReady && !readKeys.has(item.key) && <i className="notification-unread" />}</Link><button type="button" className="notification-delete" aria-label={`Delete notification: ${item.title}`} title="Delete notification" disabled={busy} onClick={() => dismiss([item.key])}><Trash2 size={16} /></button></div> }) : <div className="notification-empty"><span className="notification-empty-icon"><Bell size={22} /></span><strong>Your inbox is clear</strong><p>New updates will appear here when there is something to see.</p></div>}</section>
+  </div>
 }
 
 function OAuthConnections() {

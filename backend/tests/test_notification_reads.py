@@ -1,11 +1,11 @@
-"""Read receipts stay with the account and survive a new database session."""
+"""Notification inbox state stays with the account across database sessions."""
 import unittest
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
 from app import main
-from app.database import NotificationRead, User, engine
+from app.database import NotificationDismissed, NotificationRead, User, engine
 
 
 class NotificationReadTests(unittest.TestCase):
@@ -26,9 +26,17 @@ class NotificationReadTests(unittest.TestCase):
                     self.assertCountEqual(main.list_read_notifications(db, first)["keys"], keys)
                     self.assertEqual(main.list_read_notifications(db, second)["keys"], [])
 
+                    main.dismiss_notifications(main.NotificationReadUpdate(keys=["welcome"]), db, first)
+                    main.dismiss_notifications(main.NotificationReadUpdate(keys=["welcome"]), db, first)
+                    self.assertEqual(main.list_dismissed_notifications(db, first)["keys"], ["welcome"])
+                    self.assertEqual(main.list_dismissed_notifications(db, second)["keys"], [])
+                    self.assertCountEqual(main.list_read_notifications(db, first)["keys"], keys)
+
                 with Session(bind=connection, join_transaction_mode="create_savepoint") as db:
                     self.assertIsNotNone(db.get(NotificationRead, (first_id, "welcome")))
                     self.assertIsNone(db.get(NotificationRead, (second_id, "welcome")))
+                    self.assertIsNotNone(db.get(NotificationDismissed, (first_id, "welcome")))
+                    self.assertIsNone(db.get(NotificationDismissed, (second_id, "welcome")))
             finally:
                 transaction.rollback()
 

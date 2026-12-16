@@ -133,6 +133,14 @@ class NotificationRead(Base):
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
+class NotificationDismissed(Base):
+    __tablename__ = "notification_dismissed"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    notification_key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    dismissed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
 class GuidanceRequest(Base):
     __tablename__ = "guidance_requests"
 
