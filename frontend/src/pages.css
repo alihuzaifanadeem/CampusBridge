@@ -65,7 +65,8 @@
 .request-card:last-child { border-bottom: 0; }
 .request-card-body { min-width: 0; flex: 1; }
 .request-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.request-card-title > div { display: flex; flex-direction: column; gap: 4px; }.request-card-title strong { color: #31415a; font-size: 12px; }.request-card-title small { color: #8390a3; font-size: 12px; }
+.request-card-title > div:first-child { min-width: 0; display: flex; flex-direction: column; gap: 4px; }.request-card-title strong { color: #31415a; font-size: 12px; }.request-card-title small { color: #8390a3; font-size: 12px; }
+.request-card-header-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; flex-shrink: 0; }.request-card-header-controls .request-card-actions { align-items: center; margin-top: 0; }
 .request-card-body > p { margin: 8px 0; color: #617087; font-size: 12px; line-height: 1.55; }
 .request-card-meta { display: flex; flex-wrap: wrap; gap: 13px; color: #8491a4; font-size: 12px; }
 .request-card-meta span, .queue-row span { display: inline-flex; align-items: center; gap: 4px; }
@@ -347,7 +348,7 @@
   .settings-main > .stack-form { grid-template-columns: 1fr; }.settings-main > .stack-form > label:nth-last-child(-n + 2) { grid-column: auto; }.settings-side { grid-template-columns: 1fr; }
   .schedule-sidebar { grid-template-columns: 1fr; }.student-preview { grid-column: auto; }.schedule-metrics { grid-template-columns: repeat(2, 1fr); }.schedule-metrics .metric { min-height: 57px; }.add-block-controls { grid-template-columns: 1fr 1fr; }.weekly-days-off { align-items: flex-start; flex-direction: column; }.calendar-heading { align-items: flex-start; flex-direction: column; }.week-grid { grid-template-columns: 42px repeat(7, minmax(88px, 1fr)); min-width: 700px; overflow-x: visible; padding: 0 6px; }.calendar-block { padding: 5px 3px; }.calendar-block strong, .calendar-block small { font-size: 10px; }.calendar-footer { align-items: flex-start; flex-direction: column; }
   .collab-sidebar { grid-template-columns: 1fr; }.collab-sidebar > .panel:first-child { grid-column: auto; }.collab-feed-tools { align-items: flex-start; flex-direction: column; }.collab-search { width: 100%; }.collab-info-grid { grid-template-columns: repeat(2, 1fr); }.collab-card-footer { gap: 7px; }.collab-actions { flex-wrap: wrap; }.collab-actions > .button { flex: 1; }.collab-head { flex-direction: column; }.your-activity { gap: 8px; }
-  .request-summary { grid-template-columns: 1fr; }.request-card { gap: 7px; }.request-card-title { flex-direction: column; }.request-card-meta { flex-direction: column; gap: 5px; }.request-card-actions .button { padding: 0 8px; font-size: 12px; }
+  .request-summary { grid-template-columns: 1fr; }.request-card { gap: 7px; }.request-card-title { flex-direction: column; }.request-card-header-controls { justify-content: flex-start; }.request-card-meta { flex-direction: column; gap: 5px; }.request-card-actions .button { padding: 0 8px; font-size: 12px; }
   .admin-toolbar { align-items: flex-start; flex-direction: column; }.admin-metrics { grid-template-columns: repeat(2, 1fr); }.moderation-row { flex-wrap: wrap; }.moderation-row > .button { margin-left: auto; }
   .form-two-col { grid-template-columns: 1fr 1fr; }.modal-card { padding: 16px; }.modal-actions { flex-wrap: wrap; }.modal-actions .button { flex: 1; }
 }
