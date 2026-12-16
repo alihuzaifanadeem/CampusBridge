@@ -250,6 +250,8 @@ class GuidanceCreate(BaseModel):
 class RequestStatusUpdate(BaseModel):
     status: Literal["approved", "declined", "rescheduled", "cancelled"] | None = None
     requested_slot: str | None = Field(default=None, max_length=120)
+    preferred_day: Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] | None = None
+    preferred_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     suggested_day: Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] | None = None
     suggested_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
@@ -846,16 +848,27 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
     if user.role == "student":
         if body.status == "cancelled" and item.status in {"pending", "rescheduled"}:
             item.status = "cancelled"
-        elif body.requested_slot is not None and item.status == "rescheduled":
-            item.requested_slot = body.requested_slot.strip() or "Flexible"
-            item.suggested_day = ""
-            item.suggested_time = ""
+        elif body.status == "approved" and item.status == "rescheduled" and item.suggested_day and item.suggested_time:
+            item.status = "approved"
+        elif body.status is None and (body.preferred_day is not None or body.preferred_time is not None) and item.status == "rescheduled":
+            if not body.preferred_day or not body.preferred_time:
+                raise HTTPException(status_code=400, detail="Choose both a preferred day and time.")
+            if any(slot.get("off") and slot.get("day") == body.preferred_day for slot in (item.faculty.schedule or [])):
+                raise HTTPException(status_code=400, detail="Choose a day when the faculty member is working.")
+            if body.preferred_day == item.suggested_day and body.preferred_time == item.suggested_time:
+                raise HTTPException(status_code=400, detail="Choose a different time from the faculty suggestion.")
+            item.requested_slot = f"{body.preferred_day} at {body.preferred_time}"
+            item.status = "pending"
+        elif body.status is None and body.requested_slot is not None and item.status == "rescheduled":
+            if not body.requested_slot.strip():
+                raise HTTPException(status_code=400, detail="Choose a preferred day and time.")
+            item.requested_slot = body.requested_slot.strip()
             item.status = "pending"
         else:
             raise HTTPException(status_code=400, detail="Only rescheduled requests can be updated by the student.")
     elif body.status == "rescheduled":
-        if item.status != "pending" or not body.suggested_day or not body.suggested_time:
-            raise HTTPException(status_code=400, detail="Choose a consultation day and time before rescheduling a pending request.")
+        if item.status not in {"pending", "rescheduled"} or not body.suggested_day or not body.suggested_time:
+            raise HTTPException(status_code=400, detail="Choose a consultation day and time before rescheduling the request.")
         if not _within_consultation_hours(user, body.suggested_day, body.suggested_time):
             raise HTTPException(status_code=400, detail="Choose a 30-minute time within your published consultation hours.")
         item.suggested_day = body.suggested_day

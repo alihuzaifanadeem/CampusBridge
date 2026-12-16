@@ -40,9 +40,27 @@ class GuidanceRescheduleTests(unittest.TestCase):
                     self.assertEqual((proposed["suggested_day"], proposed["suggested_time"]), ("Monday", "10:30"))
                     self.assertEqual(proposed["requested_slot"], "Flexible")
 
-                    counter = main.update_guidance(request.id, main.RequestStatusUpdate(requested_slot="Wednesday at 14:00"), db, student)
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Monday", preferred_time="10:30"), db, student)
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Tuesday", preferred_time="10:00"), db, student)
+
+                    counter = main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Wednesday", preferred_time="14:00"), db, student)
                     self.assertEqual(counter["status"], "pending")
-                    self.assertEqual((counter["suggested_day"], counter["suggested_time"]), ("", ""))
+                    self.assertEqual(counter["requested_slot"], "Wednesday at 14:00")
+                    self.assertEqual((counter["suggested_day"], counter["suggested_time"]), ("Monday", "10:30"))
+
+                    main.update_guidance(request.id, main.RequestStatusUpdate(status="rescheduled", suggested_day="Monday", suggested_time="10:00"), db, faculty)
+                    accepted = main.update_guidance(request.id, main.RequestStatusUpdate(status="approved"), db, student)
+                    self.assertEqual(accepted["status"], "approved")
+
+                    old_request = GuidanceRequest(requester_id=student.id, faculty_id=faculty.id, topic="Older request", message="Please review my work.", status="rescheduled")
+                    db.add(old_request)
+                    db.flush()
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(old_request.id, main.RequestStatusUpdate(status="approved"), db, student)
+                    repaired = main.update_guidance(old_request.id, main.RequestStatusUpdate(status="rescheduled", suggested_day="Monday", suggested_time="10:00"), db, faculty)
+                    self.assertEqual((repaired["suggested_day"], repaired["suggested_time"]), ("Monday", "10:00"))
             finally:
                 transaction.rollback()
 
