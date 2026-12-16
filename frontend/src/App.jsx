@@ -158,6 +158,15 @@ export default function App() {
     setPosts(items => [created, ...items]); notify('Your post is now live.'); return created
   }
 
+  const deletePost = async postId => {
+    if (isLive) {
+      try { await request(`/posts/${postId}`, { method: 'DELETE' }, token) }
+      catch (error) { notify(error.message || 'Could not delete the post.', 'error'); throw error }
+    }
+    setPosts(items => items.filter(item => item.id !== postId))
+    notify('Post deleted.')
+  }
+
   const toggleLike = async postId => {
     const before = posts.find(item => item.id === postId)
     if (isLive) {
@@ -304,7 +313,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, deletePost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto])
 
   return <Context.Provider value={value}>
     <Routes>

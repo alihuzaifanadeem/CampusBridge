@@ -1,6 +1,6 @@
 import AnnualParticipationEditor from './AnnualParticipationEditor'
 import AdminUsersPanel from './AdminUsersPanel.jsx'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Activity, ArrowDownUp, ArrowLeft, ArrowRight, BadgeCheck, Bell, Bookmark, BookOpen, BriefcaseBusiness, CalendarDays, Camera, Check, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3, Copy, Eye, FileText, Filter, FlaskConical, GraduationCap, Heart, Link2, Mail, MapPin, Medal, MessageCircle, MoreHorizontal, Pencil, Plus, RefreshCw, Search, Send, Settings, Share2, ShieldCheck, SlidersHorizontal, Sparkles, ThumbsUp, Trash2, Trophy, UsersRound, Waves, X } from 'lucide-react'
 import { request, postJson, postForm, patchJson } from './api.js'
@@ -267,9 +267,16 @@ function PresentationPreview({ resource }) {
 }
 
 function PostCard({ post, compact = false }) {
-  const { toggleLike, toggleSave, addComment, user, notify } = useCampusBridge()
+  const { toggleLike, toggleSave, addComment, deletePost, user, notify } = useCampusBridge()
   const [showComments, setShowComments] = useState(false)
   const [showShare, setShowShare] = useState(false)
+  const [showPostMenu, setShowPostMenu] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const postMenuRef = useRef(null)
+  const [viewerImageIndex, setViewerImageIndex] = useState(null)
+  const viewerTriggerRef = useRef(null)
+  const viewerModalRef = useRef(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [comment, setComment] = useState('')
   const shareUrl = new URL('/', window.location.origin)
@@ -277,12 +284,55 @@ function PostCard({ post, compact = false }) {
   const shareLink = shareUrl.toString()
   const shareText = `${post.title} · CampusBridge`
   const authorHref = post.author?.id ? (String(post.author.id) === String(user?.id) ? '/profile' : `/users/${post.author.id}`) : null
+  const canDelete = user?.id != null && String(post.author?.id) === String(user.id)
   const isImage = resource => typeof resource === 'object' && resource?.content_type?.startsWith('image/') || /\.(?:png|jpe?g|webp|gif)(?:[?#]|$)/i.test(typeof resource === 'string' ? resource : resource?.url || '')
   const images = (post.resources || []).filter(isImage)
   const documents = (post.resources || []).filter(resource => !isImage(resource))
   const isPresentation = resource => /^\/api\/posts\/resources\/[a-f0-9]{32}\.pptx?$/.test(typeof resource === 'string' ? resource : resource?.url || '')
   const presentations = documents.filter(isPresentation)
   const otherDocuments = documents.filter(resource => !isPresentation(resource))
+  const closeImageViewer = () => {
+    setViewerImageIndex(null)
+    requestAnimationFrame(() => viewerTriggerRef.current?.focus())
+  }
+  useEffect(() => {
+    if (!showPostMenu) return
+    const onPointerDown = event => { if (!postMenuRef.current?.contains(event.target)) setShowPostMenu(false) }
+    const onKeyDown = event => { if (event.key === 'Escape') setShowPostMenu(false) }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => { document.removeEventListener('pointerdown', onPointerDown); window.removeEventListener('keydown', onKeyDown) }
+  }, [showPostMenu])
+  useEffect(() => {
+    if (!confirmDelete) return
+    const onKeyDown = event => { if (event.key === 'Escape' && !deleting) setConfirmDelete(false) }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [confirmDelete, deleting])
+  const submitDelete = async () => {
+    if (deleting) return
+    setDeleting(true)
+    try { await deletePost(post.id) }
+    catch { setDeleting(false) }
+  }
+  useEffect(() => {
+    if (viewerImageIndex === null) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = event => {
+      if (event.key === 'Escape') closeImageViewer()
+      if (event.key === 'Tab') {
+        const focusable = Array.from(viewerModalRef.current?.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled)') || [])
+        if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable[focusable.length - 1]?.focus() }
+        else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0]?.focus() }
+      }
+      if (['INPUT', 'TEXTAREA'].includes(event.target?.tagName)) return
+      if (event.key === 'ArrowRight') setViewerImageIndex(index => Math.min(index + 1, images.length - 1))
+      if (event.key === 'ArrowLeft') setViewerImageIndex(index => Math.max(index - 1, 0))
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', onKeyDown) }
+  }, [viewerImageIndex, images.length])
   useEffect(() => {
     if (!showShare) return
     const onKeyDown = event => { if (event.key === 'Escape') setShowShare(false) }
@@ -314,14 +364,32 @@ function PostCard({ post, compact = false }) {
     else window.location.href = `mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(shareLink)}`
   }
   return <article id={`post-${post.id}`} className={`post-card ${compact ? 'post-card-compact' : ''}`}>
-    <div className="post-author-row">{authorHref ? <Link to={authorHref} className="post-author-link" aria-label={`View ${post.author?.full_name || 'author'} profile`}><Avatar user={post.author} /><span className="post-author-copy"><span className="author-name-row"><strong>{post.author?.full_name}</strong><RoleBadge user={post.author} /></span><span className="post-meta"><span>{formatDate(post.created_at)}</span><i /> <span>{post.campus || post.author?.campus}</span></span></span></Link> : <><Avatar user={post.author} /><div className="post-author-copy"><div className="author-name-row"><strong>{post.author?.full_name}</strong><RoleBadge user={post.author} /></div><div className="post-meta"><span>{formatDate(post.created_at)}</span><i /> <span>{post.campus || post.author?.campus}</span></div></div></>}<button className={`icon-button save-button ${post.saved ? 'is-saved' : ''}`} onClick={() => toggleSave(post.id)} aria-label={post.saved ? 'Remove saved post' : 'Save post'}><Bookmark size={18} fill={post.saved ? 'currentColor' : 'none'} /></button></div>
+    <div className="post-author-row">{authorHref ? <Link to={authorHref} className="post-author-link" aria-label={`View ${post.author?.full_name || 'author'} profile`}><Avatar user={post.author} /><span className="post-author-copy"><span className="author-name-row"><strong>{post.author?.full_name}</strong><RoleBadge user={post.author} /></span><span className="post-meta"><span>{formatDate(post.created_at)}</span><i /> <span>{post.campus || post.author?.campus}</span></span></span></Link> : <><Avatar user={post.author} /><div className="post-author-copy"><div className="author-name-row"><strong>{post.author?.full_name}</strong><RoleBadge user={post.author} /></div><div className="post-meta"><span>{formatDate(post.created_at)}</span><i /> <span>{post.campus || post.author?.campus}</span></div></div></>}<button className={`icon-button save-button ${post.saved ? 'is-saved' : ''}`} onClick={() => toggleSave(post.id)} aria-label={post.saved ? 'Remove saved post' : 'Save post'}><Bookmark size={18} fill={post.saved ? 'currentColor' : 'none'} /></button>{canDelete && <div className="post-menu-wrap" ref={postMenuRef}><button type="button" className="icon-button post-menu-trigger" onClick={() => setShowPostMenu(value => !value)} aria-label="Post options" aria-expanded={showPostMenu} aria-haspopup="menu"><MoreHorizontal size={19} /></button>{showPostMenu && <div className="post-menu" role="menu"><button type="button" role="menuitem" onClick={() => { setShowPostMenu(false); setConfirmDelete(true) }}><Trash2 size={16} />Delete post</button></div>}</div>}</div>
     <h3 className="post-title">{post.title}</h3><p className="post-content">{post.content}</p>
     {!!post.tags?.length && <div className="tag-row">{post.tags.map(tag => <span className={`topic-tag ${String(tag).startsWith('@') ? 'mention-tag' : ''}`} key={tag}>{String(tag).startsWith('@') ? tag : `#${String(tag).replace(/^#/, '')}`}</span>)}</div>}
-    {!!images.length && <div className={`post-image-gallery ${images.length > 1 ? 'post-image-gallery-multiple' : ''}`}>{images.map((resource, index) => { const url = typeof resource === 'string' ? resource : resource.url; const name = typeof resource === 'string' ? `${post.title} image ${index + 1}` : resource.name; return <a key={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`}><img src={url} alt={name || `${post.title} image ${index + 1}`} loading="lazy" /></a> })}</div>}
+    {!!images.length && <div className={`post-image-gallery ${images.length > 1 ? 'post-image-gallery-multiple' : ''}`}>{images.map((resource, index) => { const url = typeof resource === 'string' ? resource : resource.url; const name = typeof resource === 'string' ? `${post.title} image ${index + 1}` : resource.name; return <button key={url} type="button" onClick={event => { viewerTriggerRef.current = event.currentTarget; setViewerImageIndex(index) }} aria-label={`View ${name} in this post`}><img src={url} alt={name || `${post.title} image ${index + 1}`} loading="lazy" /></button> })}</div>}
     {presentations.map(resource => <PresentationPreview key={typeof resource === 'string' ? resource : resource.url} resource={resource} />)}
     {!!otherDocuments.length && <div className="post-resources">{otherDocuments.map(resource => { const url = typeof resource === 'string' ? resource : resource.url; const name = typeof resource === 'string' ? url.replace(/^https?:\/\//, '').slice(0, 38) : resource.name; return <a key={url} href={url} target="_blank" rel="noreferrer" title={name}><Link2 size={13} />{name}</a> })}</div>}
     <div className="post-actions"><button className={post.liked ? 'action-liked' : ''} onClick={() => toggleLike(post.id)}><ThumbsUp size={16} />{post.like_count || 0}</button><button onClick={() => setShowComments(!showComments)}><MessageCircle size={16} />{post.comment_count || post.comments?.length || 0}</button><button onClick={() => setShowShare(true)}><Share2 size={16} /><span className="action-long">Share</span></button><span className="post-views"><Eye size={16} />{post.views || 245} views</span><button className="button button-primary button-small discussion-button" onClick={() => setShowComments(!showComments)}>{showComments ? 'Hide discussion' : 'Join discussion'}</button></div>
     {showComments && <div className="comments-panel"><div className="comments-list">{(post.comments || []).map(item => <div className="comment-row" key={item.id}><Avatar user={item.author} size="xs" /><div><strong>{item.author?.full_name}</strong><RoleBadge user={item.author} /><p>{item.content}</p></div></div>)}{!post.comments?.length && <p className="muted-small">Start the academic discussion with a thoughtful comment.</p>}</div><form className="comment-form" onSubmit={submitComment}><Avatar user={user} size="xs" /><input value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a helpful comment…" maxLength={500} /><button aria-label="Send comment" className="icon-button"><Send size={16} /></button></form></div>}
+    {viewerImageIndex !== null && <div className="post-image-modal-backdrop" onMouseDown={event => event.target === event.currentTarget && closeImageViewer()}>
+      <div className="post-image-modal" ref={viewerModalRef} role="dialog" aria-modal="true" aria-labelledby={`post-image-title-${post.id}`}>
+        <div className="post-image-modal-stage">
+          <img src={typeof images[viewerImageIndex] === 'string' ? images[viewerImageIndex] : images[viewerImageIndex].url} alt={typeof images[viewerImageIndex] === 'string' ? `${post.title} image ${viewerImageIndex + 1}` : images[viewerImageIndex].name || `${post.title} image ${viewerImageIndex + 1}`} />
+          {images.length > 1 && <><button type="button" className="post-image-modal-previous" onClick={() => setViewerImageIndex(index => Math.max(0, index - 1))} disabled={viewerImageIndex === 0} aria-label="Previous image"><ArrowLeft size={20} /></button><button type="button" className="post-image-modal-next" onClick={() => setViewerImageIndex(index => Math.min(images.length - 1, index + 1))} disabled={viewerImageIndex === images.length - 1} aria-label="Next image"><ArrowRight size={20} /></button><span className="post-image-modal-count">{viewerImageIndex + 1} / {images.length}</span></>}
+        </div>
+        <aside className="post-image-modal-panel">
+          <div className="post-image-modal-author">{authorHref ? <Link to={authorHref} onClick={closeImageViewer}><Avatar user={post.author} size="sm" /><span><strong>{post.author?.full_name}</strong><small>{formatDate(post.created_at)} · {post.campus || post.author?.campus}</small></span></Link> : <><Avatar user={post.author} size="sm" /><span><strong>{post.author?.full_name}</strong><small>{formatDate(post.created_at)} · {post.campus || post.author?.campus}</small></span></>}</div>
+          <div className="post-image-modal-scroll"><h2 id={`post-image-title-${post.id}`}>{post.title}</h2><p>{post.content}</p>{!!post.tags?.length && <div className="tag-row">{post.tags.map(tag => <span className="topic-tag" key={tag}>{String(tag).startsWith('@') ? tag : `#${String(tag).replace(/^#/, '')}`}</span>)}</div>}
+            <div className="post-image-modal-actions"><button type="button" className={post.liked ? 'action-liked' : ''} onClick={() => toggleLike(post.id)}><ThumbsUp size={17} />{post.like_count || 0}</button><span><MessageCircle size={17} />{post.comment_count || post.comments?.length || 0}</span><button type="button" onClick={() => { setViewerImageIndex(null); setShowShare(true) }}><Share2 size={17} />Share</button></div>
+            <div className="post-image-modal-comments"><strong>Discussion</strong>{(post.comments || []).map(item => <div className="post-image-modal-comment" key={item.id}><Avatar user={item.author} size="xs" /><div><strong>{item.author?.full_name}</strong><p>{item.content}</p></div></div>)}{!post.comments?.length && <p className="post-image-modal-empty">No comments yet. Start the discussion.</p>}</div>
+          </div>
+          <form className="post-image-modal-form" onSubmit={submitComment}><Avatar user={user} size="xs" /><input value={comment} onChange={event => setComment(event.target.value)} placeholder="Add a comment…" aria-label="Add a comment" maxLength={500} /><button type="submit" aria-label="Send comment" disabled={!comment.trim()}><Send size={18} /></button></form>
+        </aside>
+        <button type="button" className="post-image-modal-close" onClick={closeImageViewer} aria-label="Close image viewer" autoFocus><X size={21} /></button>
+      </div>
+    </div>}
+    {confirmDelete && <div className="post-delete-backdrop" onMouseDown={event => event.target === event.currentTarget && !deleting && setConfirmDelete(false)}><section className="post-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby={`delete-post-title-${post.id}`} aria-describedby={`delete-post-description-${post.id}`}><span className="post-delete-icon"><Trash2 size={23} /></span><h2 id={`delete-post-title-${post.id}`}>Delete this post?</h2><p id={`delete-post-description-${post.id}`}>Your post and its comments will be removed from CampusBridge.</p><div className="post-delete-actions"><button type="button" className="button button-secondary" onClick={() => setConfirmDelete(false)} disabled={deleting} autoFocus>Keep post</button><button type="button" className="button post-delete-confirm" onClick={submitDelete} disabled={deleting}>{deleting ? 'Deleting…' : 'Delete post'}</button></div></section></div>}
     {showShare && <div className="share-modal-backdrop" onMouseDown={event => event.target === event.currentTarget && setShowShare(false)}><section className="share-modal" role="dialog" aria-modal="true" aria-labelledby={`share-title-${post.id}`}><div className="share-modal-heading"><div><span className="eyebrow">CampusBridge discussion</span><h2 id={`share-title-${post.id}`}>Share this post</h2><p>{post.title}</p></div><button type="button" className="icon-button" onClick={() => setShowShare(false)} aria-label="Close share dialog"><X size={18} /></button></div><div className="share-options"><a className="share-option" href={`https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareLink}`)}`} target="_blank" rel="noreferrer"><span className="share-option-icon share-whatsapp"><MessageCircle size={23} /></span><span>WhatsApp</span></a><a className="share-option" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareLink)}`} target="_blank" rel="noreferrer"><span className="share-option-icon share-facebook">f</span><span>Facebook</span></a><a className="share-option" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareLink)}&text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer"><span className="share-option-icon share-x">X</span><span>Post on X</span></a><button type="button" className="share-option" onClick={shareWithDevice}><span className="share-option-icon share-device"><Share2 size={21} /></span><span>More options</span></button><a className="share-option" href={`mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(shareLink)}`}><span className="share-option-icon share-email"><Mail size={21} /></span><span>Email</span></a></div><div className="share-link-label">Post link</div><div className="share-link-field"><input aria-label="Post link" readOnly value={shareLink} onFocus={event => event.target.select()} /><button type="button" className="button button-primary" onClick={copyShareLink}>{copiedLink ? <Check size={16} /> : <Copy size={16} />}{copiedLink ? 'Copied' : 'Copy link'}</button></div><p className="share-dialog-note">People may need to sign in to view this university discussion.</p></section></div>}
   </article>
 }

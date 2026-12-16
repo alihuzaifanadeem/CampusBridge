@@ -808,6 +808,18 @@ def create_post(body: PostCreate, db: Session = Depends(get_db), user: User = De
     return post_dict(db, post, user)
 
 
+@app.delete("/api/posts/{post_id}", status_code=204)
+def delete_post(post_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> Response:
+    post = db.get(Post, post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Post not found.")
+    if post.author_id != user.id:
+        raise HTTPException(status_code=403, detail="You can only delete your own posts.")
+    db.delete(post)
+    db.commit()
+    return Response(status_code=204)
+
+
 @app.post("/api/posts/{post_id}/comments", status_code=201)
 def create_comment(post_id: int, body: CommentCreate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
     post = db.get(Post, post_id)
