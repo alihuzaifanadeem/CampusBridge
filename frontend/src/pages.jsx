@@ -721,6 +721,25 @@ export function CreatePostPage() {
     </form></div>
 }
 
+function ProfileThreadCard({ post }) {
+  const resources = post.resources || []
+  const image = resources.find(resource => {
+    const url = typeof resource === 'string' ? resource : resource?.url || ''
+    return (typeof resource === 'object' && resource?.content_type?.startsWith('image/')) || /\.(?:png|jpe?g|webp|gif)(?:[?#]|$)/i.test(url)
+  })
+  const imageUrl = typeof image === 'string' ? image : image?.url
+  const tags = (post.tags || []).slice(0, 2)
+  return <Link to={`/?post=${post.id}`} className="profile-post-row" aria-label={`Open discussion: ${post.title}`}>
+    <span className={`profile-post-thumbnail${imageUrl ? ' profile-post-thumbnail-image' : ''}`} aria-hidden="true">{imageUrl ? <img src={imageUrl} alt="" loading="lazy" /> : resources.length ? <FileText size={27} /> : <MessageCircle size={27} />}</span>
+    <span className="profile-post-body">
+      <span className="profile-post-meta"><span className="profile-post-category">{post.category || 'Discussion'}</span><span>{formatDate(post.created_at)}{post.campus ? ` · ${post.campus}` : ''}</span></span>
+      <strong className="profile-post-title">{post.title}</strong>
+      <span className="profile-post-excerpt">{post.content}</span>
+      <span className="profile-post-footer"><span className="profile-post-details">{tags.map(tag => <span className="profile-post-tag" key={tag}>{String(tag).startsWith('@') ? tag : `#${String(tag).replace(/^#/, '')}`}</span>)}{resources.length > 0 && <span className="profile-post-resource"><FileText size={14} />{resources.length} {resources.length === 1 ? 'attachment' : 'attachments'}</span>}</span><span className="profile-post-engagement"><span><ThumbsUp size={15} />{post.like_count || 0}</span><span><MessageCircle size={15} />{post.comment_count || 0}</span><span className="profile-post-open">Open discussion <ArrowRight size={15} /></span></span></span>
+    </span>
+  </Link>
+}
+
 export function ProfilePage() {
   const { user, posts, users, guidance, collaborations } = useCampusBridge()
   const [activityTab, setActivityTab] = useState('My posted threads')
@@ -737,7 +756,7 @@ export function ProfilePage() {
       {user.role === 'student' && <AcademicProgressPanel progress={user.academic_progress} />}
       {user.athletics?.university_representative && <AthleteAnalytics athlete={user.athletics} />}
       <section className="panel"><SectionTitle icon={Activity} title="Activity statistics" /><div className="profile-stat-grid"><div><strong>{mine.length}</strong><small>Posts created</small></div><div><strong>{myComments}</strong><small>Comments</small></div><div><strong>{myGuidance}</strong><small>Faculty interactions</small></div><div><strong>{myCollaborations}</strong><small>Collaborations created</small></div><div><strong>{myResources}</strong><small>Resources shared</small></div><div><strong>{savedCount}</strong><small>Saved posts</small></div></div></section>
-      <section className="panel profile-activity"><div className="profile-tabs">{['My posted threads', 'Saved discussions', 'Research contributions', 'Activity history'].map(item => <button key={item} className={activityTab === item ? 'profile-tab-active' : ''} onClick={() => setActivityTab(item)}>{item}</button>)}</div><div className="profile-post-list">{shownPosts.map(post => <Link to="/" key={post.id} className="profile-post-row"><strong>{post.title}</strong><span>{formatDate(post.created_at)} · #{post.tags?.[0] || 'Discussion'}</span><small><ThumbsUp size={13} />{post.like_count} <MessageCircle size={13} />{post.comment_count}</small></Link>)}{!shownPosts.length && <p className="muted-small">Nothing to show in this section yet.</p>}</div></section></div>
+      <section className="panel profile-activity"><div className="profile-activity-heading"><div><span className="eyebrow">Community activity</span><h2>Posts & discussions</h2><p>Revisit the conversations and resources you shared.</p></div><Link className="button button-secondary button-small" to="/create"><Plus size={15} />New post</Link></div><div className="profile-tabs">{['My posted threads', 'Saved discussions', 'Research contributions', 'Activity history'].map(item => <button key={item} type="button" className={activityTab === item ? 'profile-tab-active' : ''} aria-pressed={activityTab === item} onClick={() => setActivityTab(item)}>{item}</button>)}</div><div className="profile-post-list">{shownPosts.map(post => <ProfileThreadCard key={post.id} post={post} />)}{!shownPosts.length && <div className="profile-post-empty"><MessageCircle size={22} /><strong>Nothing here yet</strong><span>Your discussions will appear here when you contribute.</span></div>}</div></section></div>
       <aside className="profile-side-column"><section className="panel"><SectionTitle icon={UsersRound} title="Community members" /><div className="connection-line"><span>Faculty</span><strong>{users.filter(item => item.role === 'faculty').length}</strong><div className="avatar-stack">{users.filter(item => item.role === 'faculty').slice(0, 4).map(person => <Avatar user={person} size="xs" key={person.id} />)}</div></div><div className="connection-line"><span>Students</span><strong>{users.filter(item => item.role === 'student').length}</strong><div className="avatar-stack">{users.filter(item => item.role === 'student').slice(0, 3).map(person => <Avatar user={person} size="xs" key={person.id} />)}</div></div><div className="connection-line"><span>Alumni</span><strong>{users.filter(item => item.role === 'alumni').length}</strong><div className="avatar-stack">{users.filter(item => item.role === 'alumni').map(person => <Avatar user={person} size="xs" key={person.id} />)}</div></div></section><section className="panel"><SectionTitle icon={Sparkles} title="Skills & interests" /><div className="tag-row">{(user.expertise || []).length ? user.expertise.map(item => <span className="topic-tag" key={item}>{item}</span>) : <span className="muted-small">Add interests in your profile settings.</span>}</div></section></aside></div>
   </div>
 }
