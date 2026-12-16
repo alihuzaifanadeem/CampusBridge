@@ -283,8 +283,8 @@ h1, h2, h3, h4, strong { font-family: Manrope, 'DM Sans', sans-serif; }
 @media (max-width: 620px) { .post-image-gallery-multiple { grid-template-columns: 1fr; } .post-image-gallery-multiple img { height: auto; max-height: 440px; } }
 .post-image-modal-backdrop { position: fixed; z-index: 160; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(10, 20, 38, .86); backdrop-filter: blur(5px); }
 .post-image-modal { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); width: min(1500px, 100%); height: min(860px, calc(100dvh - 40px)); overflow: hidden; border-radius: 15px; background: #fff; box-shadow: 0 24px 80px rgba(0, 0, 0, .35); }
-.post-image-modal-stage { position: relative; display: grid; min-width: 0; min-height: 0; place-items: center; background: #111d30; }
-.post-image-modal-stage > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.post-image-modal-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #111d30; }
+.post-image-modal-stage > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
 .post-image-modal-stage > button { position: absolute; top: 50%; display: grid; width: 42px; height: 42px; place-items: center; border: 0; border-radius: 50%; background: rgba(16, 34, 65, .82); color: #fff; cursor: pointer; transform: translateY(-50%); }
 .post-image-modal-stage > button:hover:not(:disabled) { background: #245de0; }
 .post-image-modal-stage > button:disabled { opacity: .35; cursor: default; }
@@ -293,7 +293,7 @@ h1, h2, h3, h4, strong { font-family: Manrope, 'DM Sans', sans-serif; }
 .post-image-modal-panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; background: #fff; }
 .post-image-modal-author { display: flex; min-height: 78px; align-items: center; gap: 10px; padding: 15px 55px 15px 18px; border-bottom: 1px solid #e7edf5; }
 .post-image-modal-author > a { display: flex; min-width: 0; align-items: center; gap: 10px; }
-.post-image-modal-author > span, .post-image-modal-author > a > span { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.post-image-modal-author > span:not(.avatar), .post-image-modal-author > a > span:not(.avatar) { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .post-image-modal-author strong { overflow: hidden; color: #263751; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .post-image-modal-author a:hover strong { color: #245de0; }
 .post-image-modal-author small { color: #8492a7; font-size: 12px; }
