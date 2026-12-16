@@ -243,6 +243,30 @@ export function LoginPage() {
   </div><Toast toast={toast} onClose={clearToast} /></>
 }
 
+function PresentationPreview({ resource }) {
+  const url = typeof resource === 'string' ? resource : resource.url
+  const name = typeof resource === 'string' ? 'Presentation' : resource.name || 'Presentation'
+  const [pages, setPages] = useState(0)
+  const [page, setPage] = useState(1)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    setPages(0)
+    setPage(1)
+    setError(false)
+    fetch(`${url}/preview`, { signal: controller.signal })
+      .then(response => { if (!response.ok) throw new Error('Preview unavailable'); return response.json() })
+      .then(data => { if (Number.isInteger(data.pages) && data.pages > 0) setPages(data.pages); else setError(true) })
+      .catch(() => { if (!controller.signal.aborted) setError(true) })
+    return () => controller.abort()
+  }, [url])
+  return <section className="presentation-preview" aria-label={`Slides from ${name}`}>
+    <div className="presentation-preview-heading"><div><FileText size={18} /><strong>{name}</strong></div><a href={url} download={name}>Download presentation</a></div>
+    {error ? <div className="presentation-preview-message">Slides could not be displayed. You can still download the presentation.</div> : pages ? <div className="presentation-slide"><img src={`${url}/slides/${page}`} alt={`${name}, slide ${page} of ${pages}`} loading="lazy" onError={() => setError(true)} />{page > 1 && <button className="presentation-slide-previous" type="button" onClick={() => setPage(current => current - 1)} aria-label="Previous slide"><ArrowLeft size={18} /></button>}{page < pages && <button className="presentation-slide-next" type="button" onClick={() => setPage(current => current + 1)} aria-label="Next slide"><ArrowRight size={18} /></button>}</div> : <div className="presentation-preview-message">Preparing slide preview…</div>}
+    {!!pages && !error && <div className="presentation-preview-footer"><span>Slide {page} of {pages}</span><div><button type="button" onClick={() => setPage(current => current - 1)} disabled={page === 1}>Previous</button><button type="button" onClick={() => setPage(current => current + 1)} disabled={page === pages}>Next</button></div></div>}
+  </section>
+}
+
 function PostCard({ post, compact = false }) {
   const { toggleLike, toggleSave, addComment, user, notify } = useCampusBridge()
   const [showComments, setShowComments] = useState(false)
@@ -257,6 +281,9 @@ function PostCard({ post, compact = false }) {
   const isImage = resource => typeof resource === 'object' && resource?.content_type?.startsWith('image/') || /\.(?:png|jpe?g|webp|gif)(?:[?#]|$)/i.test(typeof resource === 'string' ? resource : resource?.url || '')
   const images = (post.resources || []).filter(isImage)
   const documents = (post.resources || []).filter(resource => !isImage(resource))
+  const isPresentation = resource => /^\/api\/posts\/resources\/[a-f0-9]{32}\.pptx?$/.test(typeof resource === 'string' ? resource : resource?.url || '')
+  const presentations = documents.filter(isPresentation)
+  const otherDocuments = documents.filter(resource => !isPresentation(resource))
   useEffect(() => {
     if (!showShare) return
     const onKeyDown = event => { if (event.key === 'Escape') setShowShare(false) }
@@ -292,7 +319,8 @@ function PostCard({ post, compact = false }) {
     <h3 className="post-title">{post.title}</h3><p className="post-content">{post.content}</p>
     {!!post.tags?.length && <div className="tag-row">{post.tags.map(tag => <span className={`topic-tag ${String(tag).startsWith('@') ? 'mention-tag' : ''}`} key={tag}>{String(tag).startsWith('@') ? tag : `#${String(tag).replace(/^#/, '')}`}</span>)}</div>}
     {!!images.length && <div className={`post-image-gallery ${images.length > 1 ? 'post-image-gallery-multiple' : ''}`}>{images.map((resource, index) => { const url = typeof resource === 'string' ? resource : resource.url; const name = typeof resource === 'string' ? `${post.title} image ${index + 1}` : resource.name; return <a key={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name}`}><img src={url} alt={name || `${post.title} image ${index + 1}`} loading="lazy" /></a> })}</div>}
-    {!!documents.length && <div className="post-resources">{documents.map(resource => { const url = typeof resource === 'string' ? resource : resource.url; const name = typeof resource === 'string' ? url.replace(/^https?:\/\//, '').slice(0, 38) : resource.name; return <a key={url} href={url} target="_blank" rel="noreferrer" title={name}><Link2 size={13} />{name}</a> })}</div>}
+    {presentations.map(resource => <PresentationPreview key={typeof resource === 'string' ? resource : resource.url} resource={resource} />)}
+    {!!otherDocuments.length && <div className="post-resources">{otherDocuments.map(resource => { const url = typeof resource === 'string' ? resource : resource.url; const name = typeof resource === 'string' ? url.replace(/^https?:\/\//, '').slice(0, 38) : resource.name; return <a key={url} href={url} target="_blank" rel="noreferrer" title={name}><Link2 size={13} />{name}</a> })}</div>}
     <div className="post-actions"><button className={post.liked ? 'action-liked' : ''} onClick={() => toggleLike(post.id)}><ThumbsUp size={16} />{post.like_count || 0}</button><button onClick={() => setShowComments(!showComments)}><MessageCircle size={16} />{post.comment_count || post.comments?.length || 0}</button><button onClick={() => setShowShare(true)}><Share2 size={16} /><span className="action-long">Share</span></button><span className="post-views"><Eye size={16} />{post.views || 245} views</span><button className="button button-primary button-small discussion-button" onClick={() => setShowComments(!showComments)}>{showComments ? 'Hide discussion' : 'Join discussion'}</button></div>
     {showComments && <div className="comments-panel"><div className="comments-list">{(post.comments || []).map(item => <div className="comment-row" key={item.id}><Avatar user={item.author} size="xs" /><div><strong>{item.author?.full_name}</strong><RoleBadge user={item.author} /><p>{item.content}</p></div></div>)}{!post.comments?.length && <p className="muted-small">Start the academic discussion with a thoughtful comment.</p>}</div><form className="comment-form" onSubmit={submitComment}><Avatar user={user} size="xs" /><input value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a helpful comment…" maxLength={500} /><button aria-label="Send comment" className="icon-button"><Send size={16} /></button></form></div>}
     {showShare && <div className="share-modal-backdrop" onMouseDown={event => event.target === event.currentTarget && setShowShare(false)}><section className="share-modal" role="dialog" aria-modal="true" aria-labelledby={`share-title-${post.id}`}><div className="share-modal-heading"><div><span className="eyebrow">CampusBridge discussion</span><h2 id={`share-title-${post.id}`}>Share this post</h2><p>{post.title}</p></div><button type="button" className="icon-button" onClick={() => setShowShare(false)} aria-label="Close share dialog"><X size={18} /></button></div><div className="share-options"><a className="share-option" href={`https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareLink}`)}`} target="_blank" rel="noreferrer"><span className="share-option-icon share-whatsapp"><MessageCircle size={23} /></span><span>WhatsApp</span></a><a className="share-option" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareLink)}`} target="_blank" rel="noreferrer"><span className="share-option-icon share-facebook">f</span><span>Facebook</span></a><a className="share-option" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareLink)}&text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer"><span className="share-option-icon share-x">X</span><span>Post on X</span></a><button type="button" className="share-option" onClick={shareWithDevice}><span className="share-option-icon share-device"><Share2 size={21} /></span><span>More options</span></button><a className="share-option" href={`mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(shareLink)}`}><span className="share-option-icon share-email"><Mail size={21} /></span><span>Email</span></a></div><div className="share-link-label">Post link</div><div className="share-link-field"><input aria-label="Post link" readOnly value={shareLink} onFocus={event => event.target.select()} /><button type="button" className="button button-primary" onClick={copyShareLink}>{copiedLink ? <Check size={16} /> : <Copy size={16} />}{copiedLink ? 'Copied' : 'Copy link'}</button></div><p className="share-dialog-note">People may need to sign in to view this university discussion.</p></section></div>}

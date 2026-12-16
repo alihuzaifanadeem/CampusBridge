@@ -245,6 +245,23 @@ h1, h2, h3, h4, strong { font-family: Manrope, 'DM Sans', sans-serif; }
 .discussion-button { margin-left: auto; }
 .post-resources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .post-resources a { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #dfe8f7; border-radius: 7px; color: #315da8; font-size: 12px; }
+.presentation-preview { margin-top: 14px; overflow: hidden; border: 1px solid #dce6f5; border-radius: 12px; background: #f7faff; }
+.presentation-preview-heading, .presentation-preview-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; }
+.presentation-preview-heading > div { display: flex; min-width: 0; align-items: center; gap: 8px; color: #2454ae; }
+.presentation-preview-heading strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.presentation-preview-heading a { flex-shrink: 0; color: #456897; font-size: 12px; font-weight: 700; }
+.presentation-preview-heading a:hover { color: #215de3; }
+.presentation-slide { position: relative; display: flex; min-height: 220px; align-items: center; justify-content: center; background: #e8eef8; }
+.presentation-slide img { display: block; width: 100%; max-height: 580px; object-fit: contain; }
+.presentation-slide > button { position: absolute; top: 50%; display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 50%; background: rgba(20, 39, 75, .82); color: #fff; cursor: pointer; transform: translateY(-50%); }
+.presentation-slide > button:hover { background: #245de0; }
+.presentation-slide-previous { left: 12px; }.presentation-slide-next { right: 12px; }
+.presentation-preview-message { display: grid; min-height: 180px; place-items: center; padding: 20px; color: #60728d; font-size: 13px; text-align: center; }
+.presentation-preview-footer { border-top: 1px solid #dce6f5; color: #596d8c; font-size: 12px; font-weight: 700; }
+.presentation-preview-footer > div { display: flex; gap: 6px; }
+.presentation-preview-footer button { padding: 6px 10px; border: 1px solid #cbdaf1; border-radius: 7px; background: #fff; color: #2c5ab1; font-size: 12px; font-weight: 700; cursor: pointer; }
+.presentation-preview-footer button:hover:not(:disabled) { border-color: #245de0; color: #245de0; }
+.presentation-preview-footer button:disabled { opacity: .45; cursor: default; }
 .post-image-gallery { display: grid; gap: 8px; margin-top: 14px; overflow: hidden; border-radius: 10px; }
 .post-image-gallery-multiple { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .post-image-gallery a { display: flex; min-width: 0; align-items: center; justify-content: center; overflow: hidden; border: 1px solid #e2e9f3; border-radius: 10px; background: #f4f7fc; }

@@ -7,9 +7,12 @@ import json
 import os
 import re
 import secrets
+import subprocess
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -284,6 +287,8 @@ PROFILE_COVER_MAX_BYTES = 2 * 1024 * 1024
 PROFILE_AVATAR_MEDIA_DIR = PROFILE_COVER_MEDIA_DIR / "avatars"
 PROFILE_AVATAR_MAX_BYTES = 10 * 1024 * 1024
 POST_RESOURCE_MEDIA_DIR = PROFILE_COVER_MEDIA_DIR / "post_resources"
+POST_PRESENTATION_PREVIEW_DIR = PROFILE_COVER_MEDIA_DIR / "presentation_previews"
+POST_PRESENTATION_PREVIEW_LOCK = Lock()
 
 
 def profile_avatar_file(filename: str) -> tuple[Path, str]:
@@ -695,6 +700,79 @@ def get_post_resource(filename: str) -> FileResponse:
     if not path.is_file():
         raise HTTPException(status_code=404, detail="The attachment is unavailable.")
     return FileResponse(path, media_type=POST_RESOURCE_EXTENSIONS[extension], headers={"Cache-Control": "public, max-age=3600"})
+
+
+def presentation_preview_pdf(filename: str) -> Path:
+    stem, extension = os.path.splitext(filename)
+    if len(stem) != 32 or any(char not in "0123456789abcdef" for char in stem) or extension not in {".ppt", ".pptx"}:
+        raise HTTPException(status_code=404, detail="The presentation is unavailable.")
+    source = POST_RESOURCE_MEDIA_DIR / filename
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="The presentation is unavailable.")
+    POST_PRESENTATION_PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    pdf = POST_PRESENTATION_PREVIEW_DIR / f"{stem}.pdf"
+    if pdf.is_file():
+        return pdf
+    with POST_PRESENTATION_PREVIEW_LOCK:
+        if pdf.is_file():
+            return pdf
+        try:
+            with tempfile.TemporaryDirectory(dir=POST_PRESENTATION_PREVIEW_DIR) as directory:
+                output = Path(directory)
+                subprocess.run(
+                    ["libreoffice", f"-env:UserInstallation={(output / 'lo-profile').as_uri()}", "--headless", "--convert-to", "pdf:impress_pdf_Export", "--outdir", str(output), str(source)],
+                    check=True, capture_output=True, timeout=90,
+                )
+                generated = output / f"{stem}.pdf"
+                if not generated.is_file() or not generated.stat().st_size:
+                    raise ValueError("Presentation conversion produced no slides.")
+                os.replace(generated, pdf)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            raise HTTPException(status_code=422, detail="This presentation could not be previewed.") from None
+    return pdf
+
+
+def presentation_page_count(pdf: Path) -> int:
+    try:
+        result = subprocess.run(["pdfinfo", str(pdf)], check=True, capture_output=True, text=True, timeout=15)
+        match = re.search(r"^Pages:\s*(\d+)", result.stdout, re.MULTILINE)
+        pages = int(match.group(1)) if match else 0
+        if not 1 <= pages <= 300:
+            raise ValueError("Unsupported slide count")
+        return pages
+    except (OSError, subprocess.SubprocessError, ValueError):
+        raise HTTPException(status_code=422, detail="This presentation could not be previewed.") from None
+
+
+@app.get("/api/posts/resources/{filename}/preview")
+def get_presentation_preview(filename: str) -> dict[str, int]:
+    return {"pages": presentation_page_count(presentation_preview_pdf(filename))}
+
+
+@app.get("/api/posts/resources/{filename}/slides/{page}")
+def get_presentation_slide(filename: str, page: int) -> FileResponse:
+    pdf = presentation_preview_pdf(filename)
+    if not 1 <= page <= presentation_page_count(pdf):
+        raise HTTPException(status_code=404, detail="The slide is unavailable.")
+    stem = Path(filename).stem
+    slide = POST_PRESENTATION_PREVIEW_DIR / f"{stem}-{page}.jpg"
+    if not slide.is_file():
+        with POST_PRESENTATION_PREVIEW_LOCK:
+            if not slide.is_file():
+                try:
+                    with tempfile.TemporaryDirectory(dir=POST_PRESENTATION_PREVIEW_DIR) as directory:
+                        prefix = Path(directory) / "slide"
+                        subprocess.run(
+                            ["pdftoppm", "-f", str(page), "-l", str(page), "-singlefile", "-scale-to", "1440", "-jpeg", "-jpegopt", "quality=85", str(pdf), str(prefix)],
+                            check=True, capture_output=True, timeout=45,
+                        )
+                        generated = prefix.with_suffix(".jpg")
+                        if not generated.is_file() or not generated.stat().st_size:
+                            raise ValueError("Slide conversion produced no image.")
+                        os.replace(generated, slide)
+                except (OSError, subprocess.SubprocessError, ValueError):
+                    raise HTTPException(status_code=422, detail="This slide could not be previewed.") from None
+    return FileResponse(slide, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/api/posts")

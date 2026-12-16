@@ -32,6 +32,8 @@ jobs:
           docker compose exec -T api python - < backend/tests/test_annual_participation.py
           docker compose exec -T api python - < backend/tests/test_directory_filters.py
           docker compose exec -T api python - < backend/tests/test_guidance_reschedule.py
+          docker compose exec -T api python - < backend/tests/test_post_images.py
+          docker compose exec -T api python - < backend/tests/test_presentation_preview.py
       - name: Check frontend and proxied API
         run: |
           curl --fail --silent --show-error http://127.0.0.1:5173/ --output /dev/null
