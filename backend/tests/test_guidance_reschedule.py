@@ -20,6 +20,7 @@ class GuidanceRescheduleTests(unittest.TestCase):
                     faculty = User(email=f"faculty-{uuid4()}@example.com", full_name="Faculty", password_hash="test", role="faculty", schedule=[
                         {"day": "Monday", "start_time": "10:00", "end_time": "11:00", "kind": "consultation", "label": "Office hours"},
                         {"day": "Tuesday", "off": True},
+                        {"day": "Thursday", "time": "03:00 PM", "kind": "consultation", "label": "Student consultations"},
                     ])
                     db.add_all([student, faculty])
                     db.flush()
@@ -45,10 +46,18 @@ class GuidanceRescheduleTests(unittest.TestCase):
                         main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Monday", preferred_time="10:30"), db, student)
                     with self.assertRaises(HTTPException):
                         main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Tuesday", preferred_time="10:00"), db, student)
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Wednesday", preferred_time="14:00"), db, student)
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Monday", preferred_time="10:45"), db, student)
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Thursday", preferred_time="15:45"), db, student)
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(request.id, main.RequestStatusUpdate(requested_slot="Wednesday at 14:00"), db, student)
 
-                    counter = main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Wednesday", preferred_time="14:00"), db, student)
+                    counter = main.update_guidance(request.id, main.RequestStatusUpdate(preferred_day="Thursday", preferred_time="15:00"), db, student)
                     self.assertEqual(counter["status"], "pending")
-                    self.assertEqual(counter["requested_slot"], "Wednesday at 14:00")
+                    self.assertEqual(counter["requested_slot"], "Thursday at 15:00")
                     self.assertEqual((counter["suggested_day"], counter["suggested_time"]), ("Monday", "10:30"))
 
                     main.update_guidance(request.id, main.RequestStatusUpdate(status="rescheduled", suggested_day="Monday", suggested_time="10:00"), db, faculty)
