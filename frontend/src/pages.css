@@ -356,7 +356,7 @@
 @media (max-width: 520px) {
   .page-heading { align-items: flex-start; flex-direction: column; gap: 11px; }.page-heading-action { align-self: flex-start; }.page-heading h1 { font-size: 24px; }
   .topbar { padding: 0 8px; }.top-actions { gap: 1px; }.notification-button { width: 30px; }.top-create { width: 31px; }.global-search { gap: 6px; }.global-search input { font-size: 12px; }
-  .post-card { padding: 13px 12px 8px; }.post-actions { gap: 11px; }.post-views { display: none !important; }.discussion-button { padding: 0 8px; font-size: 12px; }.post-title { font-size: 13px; }.post-content { font-size: 12px; }
+  .post-card { padding: 13px 12px 8px; }.post-actions { gap: 11px; }.post-views { display: none !important; }.post-title { font-size: 13px; }.post-content { font-size: 12px; }
   .feed-intro { flex-direction: column; }.feed-intro > .button { align-self: flex-start; }
   .directory-metrics { gap: 6px; }.metric { min-height: 59px; padding: 8px; gap: 7px; }.metric-icon { width: 29px; height: 29px; }.metric strong { font-size: 15px; }.metric > div span { font-size: 12px; }.filters-column { grid-template-columns: 1fr; }.filter-card { max-height: none; }
   .faculty-grid { grid-template-columns: 1fr; }.faculty-card { padding: 12px; }.results-heading { align-items: flex-start; flex-direction: column; }.sort-control { align-self: flex-end; }

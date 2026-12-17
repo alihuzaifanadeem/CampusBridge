@@ -26,6 +26,7 @@ def migrate():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS academic_progress JSONB NOT NULL DEFAULT '{}'::jsonb",
             "ALTER TABLE guidance_requests ADD COLUMN IF NOT EXISTS suggested_day VARCHAR(12) NOT NULL DEFAULT ''",
             "ALTER TABLE guidance_requests ADD COLUMN IF NOT EXISTS suggested_time VARCHAR(5) NOT NULL DEFAULT ''",
+            "ALTER TABLE post_likes ADD COLUMN IF NOT EXISTS reaction VARCHAR(20) NOT NULL DEFAULT 'like'",
         ):
             connection.execute(text(statement))
         repair_legacy_guidance_requests(connection)

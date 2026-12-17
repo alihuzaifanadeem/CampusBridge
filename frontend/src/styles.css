@@ -257,7 +257,22 @@ h1, h2, h3, h4, strong { font-family: Manrope, 'DM Sans', sans-serif; }
 .post-actions > button:not(.button) { display: inline-flex; align-items: center; gap: 5px; padding: 3px 0; border: 0; background: transparent; color: #68768a; font-size: 12px; }
 .post-actions > button:hover, .post-actions > button.action-liked { color: #245ce0; }
 .post-views { display: inline-flex; align-items: center; gap: 5px; color: #7a8799; font-size: 12px; }
-.discussion-button { margin-left: auto; }
+.post-reaction-control { position: relative; display: inline-flex; align-items: center; }
+.post-reaction-main { display: inline-flex; min-height: 27px; align-items: center; gap: 5px; padding: 3px 0; border: 0; background: transparent; color: #68768a; font-size: 12px; cursor: pointer; }
+.post-reaction-main:hover, .post-reaction-main:focus-visible, .post-reaction-selected { color: #245ce0; }
+.post-reaction-main:disabled { cursor: wait; opacity: .7; }
+.post-reaction-current { display: grid; width: 19px; place-items: center; font-size: 17px; line-height: 1; animation: reaction-settle .24s ease-out; }
+.post-reaction-picker { position: absolute; z-index: 55; bottom: calc(100% + 8px); left: -10px; display: flex; align-items: center; gap: 3px; padding: 7px; border: 1px solid #e3eaf5; border-radius: 99px; background: #fff; box-shadow: 0 9px 28px rgba(25, 49, 86, .2); animation: reaction-picker-in .18s ease-out; }
+.post-reaction-picker::after { position: absolute; top: 100%; left: 0; width: 100%; height: 9px; content: ''; }
+.post-reaction-choice { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #e9f3ff; font-size: 23px; line-height: 1; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
+.post-reaction-choice:hover, .post-reaction-choice:focus-visible { transform: translateY(-6px) scale(1.16); box-shadow: 0 6px 11px rgba(37, 56, 88, .18); outline: 2px solid #9dbef9; }
+.post-reaction-celebrate { background: #e4f7dc; }.post-reaction-support { background: #f0e8fa; }.post-reaction-love { background: #ffe9df; }.post-reaction-insightful { background: #fff4ce; }.post-reaction-funny { background: #ddf8fc; }
+.post-reaction-text-celebrate { color: #388542; }.post-reaction-text-support { color: #8a5bad; }.post-reaction-text-love { color: #d45252; }.post-reaction-text-insightful { color: #aa760e; }.post-reaction-text-funny { color: #158aa1; }
+.post-reaction-burst { position: absolute; z-index: 56; bottom: 3px; left: 0; font-size: 23px; line-height: 1; pointer-events: none; animation: reaction-float .75s ease-out forwards; }
+@keyframes reaction-picker-in { from { opacity: 0; transform: translateY(7px) scale(.93); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes reaction-settle { from { transform: scale(.65); } 65% { transform: scale(1.25); } to { transform: scale(1); } }
+@keyframes reaction-float { 0% { opacity: 1; transform: translateY(0) scale(.8) rotate(-9deg); } 45% { opacity: 1; transform: translateY(-34px) scale(1.5) rotate(8deg); } 100% { opacity: 0; transform: translateY(-68px) scale(1.1) rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .post-reaction-picker, .post-reaction-current, .post-reaction-burst { animation: none; }.post-reaction-burst { display: none; }.post-reaction-choice { transition: none; } }
 .post-resources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .post-resources a { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #dfe8f7; border-radius: 7px; color: #315da8; font-size: 12px; }
 .presentation-preview { margin-top: 14px; overflow: hidden; border: 1px solid #dce6f5; border-radius: 12px; background: #f7faff; }

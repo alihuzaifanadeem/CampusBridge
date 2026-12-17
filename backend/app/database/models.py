@@ -95,6 +95,7 @@ class Post(Base):
     author: Mapped[User] = relationship(back_populates="posts")
     comments: Mapped[list[Comment]] = relationship(back_populates="post", cascade="all, delete-orphan", order_by="Comment.created_at")
     likes: Mapped[list[PostLike]] = relationship(cascade="all, delete-orphan")
+    views: Mapped[list[PostView]] = relationship(cascade="all, delete-orphan")
     saves: Mapped[list[SavedPost]] = relationship(cascade="all, delete-orphan")
 
 
@@ -116,6 +117,15 @@ class PostLike(Base):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    reaction: Mapped[str] = mapped_column(String(20), default="like")
+
+
+class PostView(Base):
+    __tablename__ = "post_views"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True)
+    viewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
 
 class SavedPost(Base):

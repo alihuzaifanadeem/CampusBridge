@@ -38,6 +38,7 @@ from .database import (
     NotificationRead,
     Post,
     PostLike,
+    PostView,
     SavedPost,
     SessionLocal,
     SiteSetting,
@@ -244,6 +245,10 @@ class CommentCreate(BaseModel):
     content: str = Field(min_length=1, max_length=500)
 
 
+class PostReactionUpdate(BaseModel):
+    reaction: Literal["like", "celebrate", "support", "love", "insightful", "funny", "none"]
+
+
 class GuidanceCreate(BaseModel):
     faculty_id: int
     topic: str = Field(min_length=3, max_length=160)
@@ -344,8 +349,10 @@ def user_dict(user: User) -> dict[str, Any]:
 
 def post_dict(db: Session, post: Post, viewer: User) -> dict[str, Any]:
     like_count = db.scalar(select(func.count()).select_from(PostLike).where(PostLike.post_id == post.id)) or 0
+    view_count = db.scalar(select(func.count()).select_from(PostView).where(PostView.post_id == post.id)) or 0
     comment_count = len(post.comments)
-    liked = db.get(PostLike, (viewer.id, post.id)) is not None
+    user_reaction = db.get(PostLike, (viewer.id, post.id))
+    viewed = db.get(PostView, (viewer.id, post.id)) is not None
     saved = db.get(SavedPost, (viewer.id, post.id)) is not None
     return {
         "id": post.id,
@@ -359,8 +366,11 @@ def post_dict(db: Session, post: Post, viewer: User) -> dict[str, Any]:
         "created_at": post.created_at.isoformat() if post.created_at else None,
         "author": user_dict(post.author),
         "like_count": like_count,
+        "views": view_count,
+        "viewed": viewed,
         "comment_count": comment_count,
-        "liked": liked,
+        "liked": user_reaction is not None,
+        "reaction": user_reaction.reaction if user_reaction else None,
         "saved": saved,
         "comments": [{"id": c.id, "content": c.content, "created_at": c.created_at.isoformat(), "author": user_dict(c.author)} for c in post.comments],
     }
@@ -842,10 +852,36 @@ def toggle_like(post_id: int, db: Session = Depends(get_db), user: User = Depend
         db.delete(current)
         liked = False
     else:
-        db.add(PostLike(user_id=user.id, post_id=post_id))
+        db.add(PostLike(user_id=user.id, post_id=post_id, reaction="like"))
         liked = True
     db.commit()
-    return {"liked": liked, "like_count": db.scalar(select(func.count()).select_from(PostLike).where(PostLike.post_id == post_id)) or 0}
+    return {"liked": liked, "reaction": "like" if liked else None, "like_count": db.scalar(select(func.count()).select_from(PostLike).where(PostLike.post_id == post_id)) or 0}
+
+
+@app.post("/api/posts/{post_id}/reaction")
+def set_post_reaction(post_id: int, body: PostReactionUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
+    if not db.get(Post, post_id):
+        raise HTTPException(status_code=404, detail="Discussion not found.")
+    current = db.get(PostLike, (user.id, post_id))
+    if body.reaction == "none":
+        if current:
+            db.delete(current)
+    elif current:
+        current.reaction = body.reaction
+    else:
+        db.add(PostLike(user_id=user.id, post_id=post_id, reaction=body.reaction))
+    db.commit()
+    return {"liked": body.reaction != "none", "reaction": None if body.reaction == "none" else body.reaction,
+            "like_count": db.scalar(select(func.count()).select_from(PostLike).where(PostLike.post_id == post_id)) or 0}
+
+
+@app.post("/api/posts/{post_id}/view")
+def record_post_view(post_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
+    if not db.get(Post, post_id):
+        raise HTTPException(status_code=404, detail="Discussion not found.")
+    db.execute(insert(PostView).values(user_id=user.id, post_id=post_id).on_conflict_do_nothing(index_elements=["user_id", "post_id"]))
+    db.commit()
+    return {"viewed": True, "views": db.scalar(select(func.count()).select_from(PostView).where(PostView.post_id == post_id)) or 0}
 
 
 @app.post("/api/posts/{post_id}/save")

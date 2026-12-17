@@ -190,7 +190,7 @@ export default function App() {
       try { const created = await postJson('/posts', payload, token); setPosts(items => [created, ...items]); notify('Your post is now live.'); return created }
       catch (error) { notify(error.message, 'error'); throw error }
     }
-    const created = { ...payload, id: Date.now(), campus: payload.campus || user.campus, author: user, created_at: new Date().toISOString(), like_count: 0, comment_count: 0, liked: false, saved: false, comments: [] }
+    const created = { ...payload, id: Date.now(), campus: payload.campus || user.campus, author: user, created_at: new Date().toISOString(), like_count: 0, comment_count: 0, views: 0, viewed: false, liked: false, reaction: null, saved: false, comments: [] }
     setPosts(items => [created, ...items]); notify('Your post is now live.'); return created
   }
 
@@ -203,14 +203,33 @@ export default function App() {
     notify('Post deleted.')
   }
 
-  const toggleLike = async postId => {
-    const before = posts.find(item => item.id === postId)
+  const setReaction = async (postId, reaction) => {
     if (isLive) {
-      try { const result = await postJson(`/posts/${postId}/like`, {}, token); setPosts(items => items.map(item => item.id === postId ? { ...item, liked: result.liked, like_count: result.like_count } : item)); return }
-      catch (error) { notify(error.message, 'error'); return }
+      try { const result = await postJson(`/posts/${postId}/reaction`, { reaction: reaction || 'none' }, token); setPosts(items => items.map(item => item.id === postId ? { ...item, liked: result.liked, reaction: result.reaction, like_count: result.like_count } : item)); return true }
+      catch (error) { notify(error.message, 'error'); return false }
     }
-    setPosts(items => items.map(item => item.id === postId ? { ...item, liked: !item.liked, like_count: Math.max(0, item.like_count + (item.liked ? -1 : 1)) } : item))
+    setPosts(items => items.map(item => item.id === postId ? { ...item, liked: Boolean(reaction), reaction, like_count: Math.max(0, (item.like_count || 0) + (reaction && !item.reaction ? 1 : !reaction && item.reaction ? -1 : 0)) } : item))
+    return true
   }
+
+  const toggleLike = postId => {
+    const current = posts.find(item => item.id === postId)
+    return setReaction(postId, current?.reaction || current?.liked ? null : 'like')
+  }
+
+  const recordView = useCallback(async postId => {
+    if (!user?.id) return
+    if (isLive) {
+      try { const result = await postJson(`/posts/${postId}/view`, {}, token); setPosts(items => items.map(item => item.id === postId ? { ...item, views: result.views, viewed: result.viewed } : item)) }
+      catch { /* A failed view count must not interrupt reading the feed. */ }
+      return
+    }
+    const storageKey = 'cb.demo.postViews'
+    const stored = restore(storageKey, {})
+    const viewers = [...new Set([...(stored[postId] || []), String(user.id)])]
+    localStorage.setItem(storageKey, JSON.stringify({ ...stored, [postId]: viewers }))
+    setPosts(items => items.map(item => item.id === postId ? { ...item, views: viewers.length, viewed: true } : item))
+  }, [isLive, token, user?.id])
 
   const toggleSave = async postId => {
     if (isLive) {
@@ -349,7 +368,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, deletePost, toggleLike, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, deletePost, toggleLike, setReaction, recordView, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto, recordView])
 
   return <Context.Provider value={value}>
     <Routes>
