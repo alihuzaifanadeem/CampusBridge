@@ -420,6 +420,7 @@ h1, h2, h3, h4, strong { font-family: Manrope, 'DM Sans', sans-serif; }
 .status-approved { background: #e9f8f0; color: #118754; }.status-approved i { background: #17a76f; }
 .status-declined { background: #fff1f2; color: #b34b5b; }.status-declined i { background: #d86a78; }
 .status-rescheduled { background: #edf4ff; color: #416cbb; }.status-rescheduled i { background: #5785dd; }
+.status-cancelled { background: #f1f3f7; color: #65728a; }.status-cancelled i { background: #96a1b3; }
 .faculty-tags { min-height: 25px; margin: 9px 0 7px; }
 .faculty-tags .topic-tag { padding: 4px 7px; font-size: 12px; }
 .faculty-details { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-bottom: 1px solid #edf0f4; }

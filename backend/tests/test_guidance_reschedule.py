@@ -28,6 +28,41 @@ class GuidanceRescheduleTests(unittest.TestCase):
                     db.add(request)
                     db.flush()
 
+                    approval_request = GuidanceRequest(requester_id=student.id, faculty_id=faculty.id, topic="Flexible afternoon", message="Can we meet at one?", requested_slot="Flexible · 10:00")
+                    db.add(approval_request)
+                    db.flush()
+                    for change in (
+                        {"status": "approved"},
+                        {"status": "approved", "suggested_day": "Tuesday", "suggested_time": "10:00"},
+                        {"status": "approved", "suggested_day": "Monday", "suggested_time": "10:30"},
+                    ):
+                        with self.assertRaises(HTTPException):
+                            main.update_guidance(approval_request.id, main.RequestStatusUpdate(**change), db, faculty)
+                        self.assertEqual(approval_request.status, "pending")
+                    confirmed = main.update_guidance(approval_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Monday", suggested_time="10:00"), db, faculty)
+                    self.assertEqual((confirmed["status"], confirmed["suggested_day"], confirmed["suggested_time"]), ("approved", "Monday", "10:00"))
+
+                    specific_day_request = GuidanceRequest(requester_id=student.id, faculty_id=faculty.id, topic="Monday review", message="Can we meet on Monday?", requested_slot="Monday at 10:00")
+                    db.add(specific_day_request)
+                    db.flush()
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(specific_day_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Thursday", suggested_time="15:00"), db, faculty)
+
+                    unscheduled_faculty = User(email=f"faculty-{uuid4()}@example.com", full_name="Faculty without office hours", password_hash="test", role="faculty", schedule=[
+                        {"day": "Monday", "start_time": "12:00", "end_time": "14:00", "kind": "lecture", "label": "Class"},
+                        {"day": "Tuesday", "off": True},
+                    ])
+                    db.add(unscheduled_faculty)
+                    db.flush()
+                    free_day_request = GuidanceRequest(requester_id=student.id, faculty_id=unscheduled_faculty.id, topic="Flexible day", message="Can we meet at one?", requested_slot="Flexible · 13:00")
+                    db.add(free_day_request)
+                    db.flush()
+                    for day, time in (("Monday", "13:00"), ("Tuesday", "13:00"), ("Wednesday", "14:00")):
+                        with self.assertRaises(HTTPException):
+                            main.update_guidance(free_day_request.id, main.RequestStatusUpdate(status="approved", suggested_day=day, suggested_time=time), db, unscheduled_faculty)
+                    free_day_approved = main.update_guidance(free_day_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Wednesday", suggested_time="13:00"), db, unscheduled_faculty)
+                    self.assertEqual((free_day_approved["status"], free_day_approved["suggested_day"], free_day_approved["suggested_time"]), ("approved", "Wednesday", "13:00"))
+
                     for change in (
                         {"status": "rescheduled"},
                         {"status": "rescheduled", "suggested_day": "Tuesday", "suggested_time": "10:00"},

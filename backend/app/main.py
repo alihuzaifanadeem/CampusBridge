@@ -981,6 +981,38 @@ def _within_consultation_hours(faculty: User, day: str, time: str) -> bool:
     return False
 
 
+def _requested_slot_preference(value: str | None) -> tuple[str | None, int | None]:
+    match = re.match(
+        r"^(Flexible|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\s*(?:·|at|,)\s*(\d{1,2}:\d{2}(?:\s*[AP]M)?))?",
+        (value or "").strip(),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None, None
+    day = None if match.group(1).lower() == "flexible" else match.group(1).capitalize()
+    return day, _schedule_minutes(match.group(2)) if match.group(2) else None
+
+
+def _within_faculty_approval_hours(faculty: User, day: str, time: str) -> bool:
+    schedule = faculty.schedule or []
+    days_off = {slot.get("day") for slot in schedule if slot.get("off")}
+    if day in days_off:
+        return False
+    proposed = _schedule_minutes(time)
+    if proposed is None or proposed < 8 * 60 + 30 or proposed + 30 > 18 * 60:
+        return False
+    for slot in schedule:
+        if slot.get("day") != day or slot.get("off") or slot.get("kind") == "consultation":
+            continue
+        start = _schedule_minutes(slot.get("start_time") or slot.get("time"))
+        end = _schedule_minutes(slot.get("end_time"))
+        if start is not None and end is None:
+            end = start + 60
+        if start is not None and end is not None and proposed < end and proposed + 30 > start:
+            return False
+    return True
+
+
 @app.patch("/api/guidance-requests/{request_id}")
 def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
     item = db.get(GuidanceRequest, request_id)
@@ -1002,6 +1034,17 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
             item.status = "pending"
         else:
             raise HTTPException(status_code=400, detail="Only rescheduled requests can be updated by the student.")
+    elif body.status == "approved":
+        if item.status != "pending" or not body.suggested_day or not body.suggested_time:
+            raise HTTPException(status_code=400, detail="Choose a consultation day and time before approving the request.")
+        if not _within_faculty_approval_hours(user, body.suggested_day, body.suggested_time):
+            raise HTTPException(status_code=400, detail="Choose a free 30-minute time from your schedule.")
+        preferred_day, preferred_time = _requested_slot_preference(item.requested_slot)
+        if (preferred_day and body.suggested_day != preferred_day) or (preferred_time is not None and _schedule_minutes(body.suggested_time) != preferred_time):
+            raise HTTPException(status_code=400, detail="The chosen time differs from the student's preference. Suggest a new time instead.")
+        item.suggested_day = body.suggested_day
+        item.suggested_time = body.suggested_time
+        item.status = "approved"
     elif body.status == "rescheduled":
         if item.status not in {"pending", "rescheduled"} or not body.suggested_day or not body.suggested_time:
             raise HTTPException(status_code=400, detail="Choose a consultation day and time before rescheduling the request.")

@@ -331,7 +331,7 @@
 .faculty-picker-results { max-height: 260px; overflow-y: auto; padding: 5px; border: 1px solid #e2e9f4; border-radius: 10px; background: #f8faff; }
 .faculty-picker-option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; }
 .faculty-picker-option:hover, .faculty-picker-option-active { background: #eaf1ff; }
-.faculty-picker-option > span { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.faculty-picker-option > span:not(.avatar) { display: grid; flex: 1; min-width: 0; gap: 3px; }
 .faculty-picker-option strong { color: #263b5d; font-size: 13px; }
 .faculty-picker-option small, .faculty-picker-hint, .faculty-picker-note, .consultation-time-help { color: #71839e; font-size: 12px; line-height: 1.45; }
 .faculty-picker-option > svg:last-child { color: #8ca0be; }

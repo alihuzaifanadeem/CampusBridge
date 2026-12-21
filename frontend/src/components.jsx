@@ -33,7 +33,7 @@ export function Metric({ icon: Icon = UsersRound, value, label, tone = 'blue' })
 }
 
 export function StatusPill({ status, label: customLabel }) {
-  const label = customLabel || (status === 'available' ? 'Available now' : status === 'away' ? 'Away' : status === 'pending' ? 'Pending' : status === 'approved' ? 'Approved' : status === 'declined' ? 'Declined' : status === 'rescheduled' ? 'Rescheduled' : status?.startsWith('custom-') ? status.slice(7).replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : 'Busy / teaching')
+  const label = customLabel || (status === 'available' ? 'Available now' : status === 'away' ? 'Away' : status === 'pending' ? 'Pending' : status === 'approved' ? 'Approved' : status === 'declined' ? 'Declined' : status === 'rescheduled' ? 'Rescheduled' : status === 'cancelled' ? 'Cancelled' : status?.startsWith('custom-') ? status.slice(7).replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : 'Busy / teaching')
   return <span className={`status-pill status-${status?.startsWith('custom-') ? 'custom' : status || 'busy'}`}><i />{label}</span>
 }
 

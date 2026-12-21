@@ -36,6 +36,13 @@ const preferredSlotLabel = value => {
   const match = String(value || '').match(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) at (\d{2}:\d{2})$/)
   return match ? `${match[1]} at ${scheduleTimeLabel(match[2])}` : value || 'Flexible'
 }
+const requestedSlotPreference = value => {
+  const match = String(value || '').trim().match(/^(Flexible|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\s*(?:·|at|,)\s*(\d{1,2}:\d{2}(?:\s*[AP]M)?))?/i)
+  return {
+    day: match && match[1].toLowerCase() !== 'flexible' ? weekdays.find(day => day.toLowerCase() === match[1].toLowerCase()) : null,
+    time: match?.[2] ? scheduleMinutes(match[2]) : null,
+  }
+}
 const scheduleBlockTimes = slot => ({ start: slot.start_time || slot.time || '', end: slot.end_time || '' })
 const consultationWindows = schedule => {
   const blocks = schedule || []
@@ -46,6 +53,23 @@ const consultationWindows = schedule => {
     return { day: slot.day, start, end, label: slot.label || 'Consultation hours' }
   }).filter(slot => slot.start != null && slot.end != null && slot.end - slot.start >= 30)
     .sort((first, second) => weekdays.indexOf(first.day) - weekdays.indexOf(second.day) || first.start - second.start)
+}
+const facultyApprovalWindows = schedule => {
+  const blocks = schedule || []
+  const daysOff = new Set(blocks.filter(slot => slot.off).map(slot => slot.day))
+  return weekdays.filter(day => !daysOff.has(day)).flatMap(day => {
+    let free = [{ day, start: scheduleStartMinutes, end: scheduleEndMinutes }]
+    for (const block of blocks.filter(slot => slot.day === day && !slot.off && slot.kind !== 'consultation')) {
+      const start = scheduleMinutes(block.start_time || block.time)
+      const end = scheduleMinutes(block.end_time) ?? (start == null ? null : start + 60)
+      if (start == null || end == null) continue
+      free = free.flatMap(slot => start >= slot.end || end <= slot.start ? [slot] : [
+        { ...slot, end: Math.max(slot.start, start) },
+        { ...slot, start: Math.min(slot.end, end) },
+      ].filter(part => part.end - part.start >= 30))
+    }
+    return free
+  })
 }
 function WeeklySchedule({ schedule = [], onRemove, compact = false }) {
   const events = schedule.map((item, index) => ({ item, index })).filter(event => !event.item.off)
@@ -843,13 +867,17 @@ export function ProfilePage() {
   </div>
 }
 
-function RescheduleDialog({ requestItem, faculty, onClose, onSuggest }) {
+function RescheduleDialog({ requestItem, faculty, onClose, onSuggest, mode = 'suggest', onSuggestAnother }) {
   const timeValue = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
-  const windows = consultationWindows(faculty.schedule)
+  const publishedWindows = consultationWindows(faculty.schedule)
+  const allWindows = mode === 'approve' ? facultyApprovalWindows(faculty.schedule) : publishedWindows
+  const preference = requestedSlotPreference(requestItem.requested_slot)
+  const approving = mode === 'approve'
+  const windows = approving ? allWindows.filter(slot => (!preference.day || slot.day === preference.day) && (preference.time == null || (preference.time >= slot.start && preference.time + 30 <= slot.end))) : allWindows
   const previous = scheduleMinutes(requestItem.suggested_time)
   const previousIndex = windows.findIndex(slot => previous != null && slot.day === requestItem.suggested_day && previous >= slot.start && previous + 30 <= slot.end)
-  const [selectedIndex, setSelectedIndex] = useState(Math.max(0, previousIndex))
-  const [time, setTime] = useState(previousIndex >= 0 ? requestItem.suggested_time : windows[0] ? timeValue(windows[0].start) : '')
+  const [selectedIndex, setSelectedIndex] = useState(approving ? '' : Math.max(0, previousIndex))
+  const [time, setTime] = useState(approving ? preference.time != null ? timeValue(preference.time) : '' : previousIndex >= 0 ? requestItem.suggested_time : windows[0] ? timeValue(windows[0].start) : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const selected = windows[selectedIndex]
@@ -867,11 +895,28 @@ function RescheduleDialog({ requestItem, faculty, onClose, onSuggest }) {
       return
     }
     setBusy(true)
-    const updated = await onSuggest(requestItem.id, { status: 'rescheduled', suggested_day: selected.day, suggested_time: time })
+    const updated = await onSuggest(requestItem.id, { status: approving ? 'approved' : 'rescheduled', suggested_day: selected.day, suggested_time: time })
     if (updated) onClose()
     else setBusy(false)
   }
-  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="reschedule-dialog-title"><div className="modal-heading"><div><span className="eyebrow">Consultation request</span><h2 id="reschedule-dialog-title">Suggest a new time</h2></div><button type="button" className="icon-button" aria-label="Close time suggestion" onClick={onClose}><X size={18} /></button></div><div className="modal-person"><Avatar user={requestItem.requester} size="sm" /><div><strong>{requestItem.requester?.full_name}</strong><small>{requestItem.topic}</small></div></div>{windows.length ? <form className="stack-form" onSubmit={submit}><p className="reschedule-help">Choose from your published consultation hours. The proposed meeting lasts 30 minutes.</p><label>Available consultation block<select value={selectedIndex} onChange={event => { const index = Number(event.target.value); setSelectedIndex(index); setTime(timeValue(windows[index].start)); setError('') }}>{windows.map((slot, index) => <option value={index} key={`${slot.day}-${slot.start}-${index}`}>{slot.day} · {scheduleTimeLabel(timeValue(slot.start))}–{scheduleTimeLabel(timeValue(slot.end))}</option>)}</select></label><label>Proposed start time<input type="time" required min={timeValue(selected.start)} max={timeValue(selected.end - 30)} value={time} onChange={event => { setTime(event.target.value); setError('') }} /></label>{error && <p className="schedule-form-error" role="alert">{error}</p>}<div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}><CalendarDays size={15} />{busy ? 'Sending…' : 'Send suggested time'}</button></div></form> : <div className="reschedule-empty"><p>Publish a consultation block in your schedule before suggesting a new time.</p><div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Close</button><Link className="button button-primary" to="/schedule">Edit availability</Link></div></div>}</section></div>
+  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+    <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="reschedule-dialog-title">
+      <div className="modal-heading"><div><span className="eyebrow">Consultation request</span><h2 id="reschedule-dialog-title">{approving ? 'Confirm consultation time' : 'Suggest a new time'}</h2></div><button type="button" className="icon-button" aria-label="Close time selection" onClick={onClose}><X size={18} /></button></div>
+      <div className="modal-person"><Avatar user={requestItem.requester} size="sm" /><div><strong>{requestItem.requester?.full_name}</strong><small>{requestItem.topic}</small></div></div>
+      {approving && <div className="request-proposal request-proposal-dialog"><Clock3 size={17} /><span><strong>Student prefers</strong>{preferredSlotLabel(requestItem.requested_slot)}</span></div>}
+      {windows.length ? <form className="stack-form" onSubmit={submit}>
+        <p className="reschedule-help">{approving ? 'Choose a free day from your schedule. Days off and teaching or research events are excluded. Approval confirms this 30-minute meeting.' : 'Choose from your published consultation hours. The proposed meeting lasts 30 minutes.'}</p>
+        <label>{approving ? 'Available schedule time' : 'Available consultation block'}<select required value={selectedIndex} onChange={event => { const index = Number(event.target.value); setSelectedIndex(event.target.value); setTime(approving && preference.time != null ? timeValue(preference.time) : timeValue(windows[index].start)); setError('') }}>{approving && <option value="">Choose a consultation day</option>}{windows.map((slot, index) => <option value={index} key={`${slot.day}-${slot.start}-${index}`}>{slot.day} · {scheduleTimeLabel(timeValue(slot.start))}–{scheduleTimeLabel(timeValue(slot.end))}</option>)}</select></label>
+        {selected && <label>{approving ? 'Confirmed start time' : 'Proposed start time'}<input type="time" required min={timeValue(selected.start)} max={timeValue(selected.end - 30)} readOnly={approving && preference.time != null} value={time} onChange={event => { setTime(event.target.value); setError('') }} /></label>}
+        {approving && preference.time != null && <small className="consultation-time-help">The student chose this time. Select a different day if needed, or suggest a new time instead.</small>}
+        {error && <p className="schedule-form-error" role="alert">{error}</p>}
+        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}><CalendarDays size={15} />{busy ? 'Saving…' : approving ? 'Approve at this time' : 'Send suggested time'}</button></div>
+      </form> : <div className="reschedule-empty">
+        <p>{approving && allWindows.length ? 'No free slot matches the student’s preferred day and time. Suggest another time for the student to accept, or update your schedule.' : 'Publish a consultation block or free a time in your schedule before choosing a meeting time.'}</p>
+        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Close</button>{approving && publishedWindows.length ? <button type="button" className="button button-primary" onClick={onSuggestAnother}>Suggest another time</button> : <Link className="button button-primary" to="/schedule" onClick={onClose}>Edit availability</Link>}</div>
+      </div>}
+    </section>
+  </div>
 }
 
 function StudentTimeDialog({ requestItem, onClose, onUpdate }) {
@@ -929,6 +974,7 @@ export function RequestsPage() {
   const location = useLocation()
   const { user, guidance, isLive, updateGuidance, refreshGuidance } = useCampusBridge()
   const [modal, setModal] = useState(false)
+  const [approvalRequest, setApprovalRequest] = useState(null)
   const [rescheduleRequest, setRescheduleRequest] = useState(null)
   const [studentTimeRequest, setStudentTimeRequest] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -960,7 +1006,7 @@ export function RequestsPage() {
             {hasSuggestion && ['pending', 'rescheduled', 'approved'].includes(item.status) && <div className="request-proposal"><CalendarDays size={16} /><span><strong>{item.status === 'approved' ? 'Confirmed faculty time' : item.status === 'pending' ? 'Faculty previously suggested' : 'Faculty suggested'}</strong>{item.suggested_day} at {scheduleTimeLabel(item.suggested_time)}</span></div>}
             {!isFaculty && item.status === 'pending' && !hasSuggestion && <p className="request-pending-note">Waiting for a faculty response. If a new time is suggested, it will appear here with an Accept button.</p>}
             {item.status === 'rescheduled' && !hasSuggestion && <div className="request-proposal request-proposal-missing"><CalendarDays size={16} /><span><strong>No faculty time recorded</strong>This request was rescheduled before a specific time was saved.</span></div>}
-            {isFaculty && item.status === 'pending' && <div className="request-card-actions"><button className="button button-success button-small" onClick={() => updateGuidance(item.id, 'approved')}><Check size={14} />Approve</button><button className="button button-secondary button-small" onClick={() => setRescheduleRequest(item)}><CalendarDays size={14} />Suggest new time</button><button className="button button-danger-soft button-small" onClick={() => updateGuidance(item.id, 'declined')}><X size={14} />Decline</button></div>}
+            {isFaculty && item.status === 'pending' && <div className="request-card-actions"><button className="button button-success button-small" onClick={() => setApprovalRequest(item)}><Check size={14} />Approve</button><button className="button button-secondary button-small" onClick={() => setRescheduleRequest(item)}><CalendarDays size={14} />Suggest new time</button><button className="button button-danger-soft button-small" onClick={() => updateGuidance(item.id, 'declined')}><X size={14} />Decline</button></div>}
             {isFaculty && item.status === 'rescheduled' && <div className="request-card-actions"><button className="button button-secondary button-small" onClick={() => setRescheduleRequest(item)}><CalendarDays size={14} />{hasSuggestion ? 'Change suggested time' : 'Set suggested time'}</button></div>}
             {!isFaculty && item.status === 'rescheduled' && <div className="request-card-actions">{hasSuggestion && <button className="button button-success button-small" onClick={() => updateGuidance(item.id, 'approved')}><Check size={14} />Accept faculty time</button>}<button className="button button-secondary button-small" onClick={() => setStudentTimeRequest(item)}><CalendarDays size={14} />Request another time</button><button className="button button-danger-soft button-small" onClick={() => updateGuidance(item.id, 'cancelled')}>Cancel request</button></div>}
             {!isFaculty && item.status === 'pending' && <div className="request-card-actions"><button className="button button-danger-soft button-small" onClick={() => updateGuidance(item.id, 'cancelled')}>Cancel request</button></div>}
@@ -969,6 +1015,7 @@ export function RequestsPage() {
       })}
         {!list.length && <div className="empty-state"><CircleHelp size={27} /><strong>No requests yet</strong><p>{isFaculty ? 'New student requests will appear here.' : user.role === 'student' ? 'Browse the faculty directory to request academic guidance.' : 'Student consultation requests are available to student accounts.'}</p>{user.role === 'student' && <Link className="button button-primary button-small" to="/directory">Browse faculty</Link>}</div>}
       </div></section>
+    {approvalRequest && <RescheduleDialog key={`approve-${approvalRequest.id}`} mode="approve" requestItem={approvalRequest} faculty={user} onClose={() => setApprovalRequest(null)} onSuggest={updateGuidance} onSuggestAnother={() => { setRescheduleRequest(approvalRequest); setApprovalRequest(null) }} />}
     {rescheduleRequest && <RescheduleDialog key={rescheduleRequest.id} requestItem={rescheduleRequest} faculty={user} onClose={() => setRescheduleRequest(null)} onSuggest={updateGuidance} />}
     {studentTimeRequest && <StudentTimeDialog key={studentTimeRequest.id} requestItem={studentTimeRequest} onClose={() => setStudentTimeRequest(null)} onUpdate={updateGuidance} />}
     {modal && <ConsultationRequestDialog onClose={() => setModal(false)} />}
@@ -1131,6 +1178,8 @@ const save = async event => { event.preventDefault(); if (new Set(annualForm.map
 
 export function SchedulePage() {
   const { user, guidance, updateProfile, updateGuidance, directoryFilters } = useCampusBridge()
+  const [approvalRequest, setApprovalRequest] = useState(null)
+  const [rescheduleRequest, setRescheduleRequest] = useState(null)
   const campuses = ['All Campuses', ...directoryFilters.campuses, ...(user.campus && !directoryFilters.campuses.includes(user.campus) ? [user.campus] : [])]
   const [status, setStatus] = useState(user.availability || 'busy')
   const availabilityOptions = directoryFilters.availability.some(item => item.value === status) ? directoryFilters.availability : [{ value: status, label: status.replace(/^custom-/, '').replace(/-/g, ' ') }, ...directoryFilters.availability]
@@ -1180,7 +1229,9 @@ export function SchedulePage() {
     <div className="schedule-workspace"><aside className="schedule-sidebar"><section className="panel"><SectionTitle icon={MapPin} title="Office location" /><label className="compact-label">Room number<input value={room} onChange={e => setRoom(e.target.value)} placeholder="e.g. Room 304" /></label><label className="compact-label">Building<input value={building} onChange={e => setBuilding(e.target.value)} placeholder="Faculty building" /></label><label className="compact-label">Office extension<input value={officeExtension} onChange={e => setOfficeExtension(e.target.value)} placeholder="Official extension" /></label><label className="compact-label">Campus<select value={campus} onChange={e => setCampus(e.target.value)}>{campuses.filter(item => item !== 'All Campuses').map(item => <option key={item}>{item}</option>)}</select></label><button className="button button-primary full-width" onClick={save} disabled={saving}><Check size={15} />{saving ? 'Saving…' : 'Save office details'}</button></section><section className="panel"><SectionTitle icon={Settings} title="Consultation preferences" /><label className="setting-toggle"><span><strong>Student consultations</strong><small>Academic guidance requests</small></span><input type="checkbox" checked={preferences.includes('student_consultations')} onChange={e => togglePreference('student_consultations', e.target.checked)} /></label><label className="setting-toggle"><span><strong>FYP supervision</strong><small>Final year project support</small></span><input type="checkbox" checked={preferences.includes('fyp_supervision')} onChange={e => togglePreference('fyp_supervision', e.target.checked)} /></label><label className="setting-toggle"><span><strong>Research collaboration</strong><small>Cross-department requests</small></span><input type="checkbox" checked={preferences.includes('research_collaboration')} onChange={e => togglePreference('research_collaboration', e.target.checked)} /></label><label className="setting-toggle"><span><strong>Alumni networking</strong><small>Professional and career guidance</small></span><input type="checkbox" checked={preferences.includes('alumni_networking')} onChange={e => togglePreference('alumni_networking', e.target.checked)} /></label><label className="compact-label">Typical response time<select value={responseTime} onChange={e => { setResponseTime(e.target.value); updateProfile({ response_time: e.target.value }).catch(() => {}) }}><option>Within 24 hours</option><option>Within 2 days</option><option>Within a week</option></select></label></section><section className="panel student-preview"><SectionTitle icon={Eye} title="Student-facing preview" /><div className="preview-mini"><Avatar user={user} size="sm" /><div><strong>{user.full_name}</strong><small>{user.designation || 'Faculty member'} · {user.department}</small></div><StatusPill status={status} label={availabilityOptions.find(item => item.value === status)?.label} /></div><p><MapPin size={13} />{room ? `${room}, ` : ''}{campus} · responds {responseTime.toLowerCase()}</p><Link to={`/faculty/${user.id}`} state={{ returnTo: 'schedule' }} className="button button-secondary full-width">View your profile</Link></section></aside>
       <div className="schedule-main"><section className="panel calendar-panel"><div className="calendar-heading"><div><h2>Weekly availability & teaching schedule</h2><p>The editor shows 8:30 AM–6:00 PM across all seven days.</p></div><span className="calendar-range"><CalendarDays size={14} />Weekly schedule</span></div><div className="calendar-legend"><span><i className="legend-lecture" />Lecture / teaching</span><span><i className="legend-consult" />Consultation</span><span><i className="legend-research" />Research meeting</span></div><div className="weekly-days-off"><div><strong>Weekly days off</strong><small>Mark non-working days. Remove their schedule blocks first.</small></div><div className="days-off-options">{days.map(weekDay => <label key={weekDay} className={daysOff.has(weekDay) ? 'day-off-selected' : ''}><input type="checkbox" checked={daysOff.has(weekDay)} onChange={e => toggleDayOff(weekDay, e.target.checked)} /><span>{weekDay.slice(0, 3)}</span></label>)}</div></div>{dayOffError && <p className="schedule-form-error days-off-error" role="alert">{dayOffError}</p>}<WeeklySchedule schedule={schedule} onRemove={removeBlock} />
       <div className="add-block-form"><div className="add-block-title"><Plus size={16} /><strong>Add a time block</strong></div><div className="add-block-controls"><label>Day<select value={day} onChange={e => setDay(e.target.value)}>{days.filter(item => !daysOff.has(item)).map(item => <option key={item}>{item}</option>)}</select></label><label>Start time<input type="time" min="08:30" max="18:00" value={startTime} onChange={e => setStartTime(e.target.value)} /></label><label>End time<input type="time" min="08:30" max="18:00" value={endTime} onChange={e => setEndTime(e.target.value)} /></label><label>Event name<input value={label} onChange={e => setLabel(e.target.value)} placeholder="Office hours, lecture, counselling…" /></label><label>Event type<select value={kind} onChange={e => setKind(e.target.value)}><option value="consultation">Office hours / consultation</option><option value="lecture">Lecture / teaching</option><option value="research">Research meeting</option></select></label><label>Course name (optional)<input value={course} onChange={e => setCourse(e.target.value)} placeholder="e.g. CS 401" /></label><label>Classroom / location (optional)<input value={blockRoom} onChange={e => setBlockRoom(e.target.value)} placeholder="e.g. Room 401, Block C" /></label><button className="button button-primary button-small add-schedule-block" onClick={addBlock} disabled={days.every(item => daysOff.has(item))}><Plus size={14} />Add block</button></div>{blockError && <p className="schedule-form-error" role="alert">{blockError}</p>}</div><div className="calendar-footer"><span><i />Schedule changes are saved to your faculty profile.</span><button className="button button-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Publish schedule'}</button></div></section>
-        <section className="panel queue-panel"><div className="list-heading"><div><SectionTitle icon={CircleHelp} title="Upcoming consultation requests" /><p>{requests.length} pending approval</p></div><Link to="/requests" className="text-button">View all</Link></div>{requests.length ? requests.map(item => <div className="queue-row" key={item.id}><Avatar user={item.requester} size="sm" /><div><strong>{item.requester?.full_name}</strong><small>{item.topic}</small><span><Clock3 size={12} />{item.requested_slot}</span></div><div className="queue-actions"><button className="button button-success button-small" onClick={() => updateGuidance(item.id, 'approved')}><Check size={13} />Approve</button><button className="button button-danger-soft button-small" onClick={() => updateGuidance(item.id, 'declined')}><X size={13} />Decline</button></div></div>) : <div className="empty-inline">No pending requests. New student requests will appear here.</div>}</section></div></div>
+        <section className="panel queue-panel"><div className="list-heading"><div><SectionTitle icon={CircleHelp} title="Upcoming consultation requests" /><p>{requests.length} pending approval</p></div><Link to="/requests" className="text-button">View all</Link></div>{requests.length ? requests.map(item => <div className="queue-row" key={item.id}><Avatar user={item.requester} size="sm" /><div><strong>{item.requester?.full_name}</strong><small>{item.topic}</small><span><Clock3 size={12} />{item.requested_slot}</span></div><div className="queue-actions"><button className="button button-success button-small" onClick={() => setApprovalRequest(item)}><Check size={13} />Approve</button><button className="button button-danger-soft button-small" onClick={() => updateGuidance(item.id, 'declined')}><X size={13} />Decline</button></div></div>) : <div className="empty-inline">No pending requests. New student requests will appear here.</div>}</section></div></div>
+    {approvalRequest && <RescheduleDialog key={`schedule-approve-${approvalRequest.id}`} mode="approve" requestItem={approvalRequest} faculty={user} onClose={() => setApprovalRequest(null)} onSuggest={updateGuidance} onSuggestAnother={() => { setRescheduleRequest(approvalRequest); setApprovalRequest(null) }} />}
+    {rescheduleRequest && <RescheduleDialog key={`schedule-suggest-${rescheduleRequest.id}`} requestItem={rescheduleRequest} faculty={user} onClose={() => setRescheduleRequest(null)} onSuggest={updateGuidance} />}
   </div>
 }
 
