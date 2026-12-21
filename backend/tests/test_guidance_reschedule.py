@@ -63,6 +63,16 @@ class GuidanceRescheduleTests(unittest.TestCase):
                     free_day_approved = main.update_guidance(free_day_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Wednesday", suggested_time="13:00"), db, unscheduled_faculty)
                     self.assertEqual((free_day_approved["status"], free_day_approved["suggested_day"], free_day_approved["suggested_time"]), ("approved", "Wednesday", "13:00"))
 
+                    legacy_approved = GuidanceRequest(requester_id=student.id, faculty_id=unscheduled_faculty.id, topic="Earlier approval", message="Please confirm a meeting day.", requested_slot="Flexible · 13:00", status="approved")
+                    db.add(legacy_approved)
+                    db.flush()
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(legacy_approved.id, main.RequestStatusUpdate(status="approved"), db, unscheduled_faculty)
+                    repaired_approval = main.update_guidance(legacy_approved.id, main.RequestStatusUpdate(status="approved", suggested_day="Thursday", suggested_time="13:00"), db, unscheduled_faculty)
+                    self.assertEqual((repaired_approval["status"], repaired_approval["suggested_day"], repaired_approval["suggested_time"]), ("approved", "Thursday", "13:00"))
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(legacy_approved.id, main.RequestStatusUpdate(status="approved", suggested_day="Friday", suggested_time="13:00"), db, unscheduled_faculty)
+
                     for change in (
                         {"status": "rescheduled"},
                         {"status": "rescheduled", "suggested_day": "Tuesday", "suggested_time": "10:00"},

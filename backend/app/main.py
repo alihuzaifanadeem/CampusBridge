@@ -1035,7 +1035,8 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
         else:
             raise HTTPException(status_code=400, detail="Only rescheduled requests can be updated by the student.")
     elif body.status == "approved":
-        if item.status != "pending" or not body.suggested_day or not body.suggested_time:
+        may_set_time = item.status == "pending" or (item.status == "approved" and not item.suggested_day and not item.suggested_time)
+        if not may_set_time or not body.suggested_day or not body.suggested_time:
             raise HTTPException(status_code=400, detail="Choose a consultation day and time before approving the request.")
         if not _within_faculty_approval_hours(user, body.suggested_day, body.suggested_time):
             raise HTTPException(status_code=400, detail="Choose a free 30-minute time from your schedule.")
