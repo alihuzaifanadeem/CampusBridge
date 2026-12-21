@@ -297,6 +297,20 @@ export default function App() {
     return true
   }
 
+  const clearGuidanceHistory = async () => {
+    const isMine = item => item.requester?.id === user.id || item.faculty?.id === user.id
+    const isClosed = item => ['cancelled', 'declined', 'completed'].includes(item.status)
+    try {
+      if (isLive) await request('/guidance-history', { method: 'DELETE' }, token)
+      setGuidance(items => items.filter(item => !(isMine(item) && isClosed(item))))
+      notify('Closed consultation history cleared.')
+      return true
+    } catch (error) {
+      notify(error.message || 'Could not clear consultation history.', 'error')
+      return false
+    }
+  }
+
   const createCollaboration = async payload => {
     if (isLive) {
       try { const item = await postJson('/collaborations', payload, token); setCollaborations(items => [item, ...items]); notify('Collaboration request published.'); return }
@@ -378,7 +392,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, deletePost, toggleLike, setReaction, recordView, toggleSave, addComment, createGuidance, updateGuidance, deleteGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto, recordView])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, deletePost, toggleLike, setReaction, recordView, toggleSave, addComment, createGuidance, updateGuidance, deleteGuidance, clearGuidanceHistory, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto, recordView])
 
   return <Context.Provider value={value}>
     <Routes>

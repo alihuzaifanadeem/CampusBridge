@@ -60,6 +60,10 @@
 .request-list-panel { padding: 0; }
 .list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 17px; border-bottom: 1px solid #edf0f4; }
 .list-heading h2 { margin: 0 0 4px; color: #2b3a53; font-size: 13px; }.list-heading p { margin: 0; color: #8b97a9; font-size: 12px; }
+.request-list-heading-actions, .request-clear-confirm > div:last-child { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.request-clear-confirm { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin: 14px 17px 0; padding: 14px 16px; border: 1px solid #f1d8dc; border-radius: 11px; background: #fff8f8; }
+.request-clear-confirm strong { color: #9e3340; font-size: 13px; }
+.request-clear-confirm p { margin: 4px 0 0; color: #806b70; font-size: 12px; }
 .request-list { padding: 0 17px; }
 .request-card { display: flex; align-items: flex-start; gap: 10px; padding: 16px 0; border-bottom: 1px solid #eef1f5; }
 .request-card:last-child { border-bottom: 0; }
@@ -78,6 +82,7 @@
 .request-action-confirm strong { color: #9e3340; font-size: 13px; }
 .request-action-confirm p { margin: 4px 0 0; color: #806b70; font-size: 12px; }
 .request-action-confirm > div:last-child { display: flex; flex-wrap: wrap; gap: 7px; }
+.request-complete-confirm { border-color: #ccebdc; background: #f2fbf6; }.request-complete-confirm strong { color: #14734e; }.request-complete-confirm p { color: #5e786b; }
 .request-list > .empty-state { margin: 18px 0; }
 .saved-page .post-list { max-width: 810px; }.saved-page > .page-heading { max-width: 810px; }
 .notification-heading-actions, .notification-clear-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

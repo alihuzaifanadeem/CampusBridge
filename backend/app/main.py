@@ -257,7 +257,7 @@ class GuidanceCreate(BaseModel):
 
 
 class RequestStatusUpdate(BaseModel):
-    status: Literal["approved", "declined", "rescheduled", "cancelled"] | None = None
+    status: Literal["approved", "declined", "rescheduled", "cancelled", "completed"] | None = None
     preferred_day: Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] | None = None
     preferred_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     suggested_day: Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] | None = None
@@ -1025,6 +1025,8 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
     if user.role == "student":
         if body.status == "cancelled" and item.status in {"pending", "rescheduled", "approved"}:
             item.status = "cancelled"
+        elif body.status == "completed" and item.status == "approved":
+            item.status = "completed"
         elif body.status == "approved" and item.status == "rescheduled" and item.suggested_day and item.suggested_time:
             item.status = "approved"
         elif body.status is None and (body.preferred_day is not None or body.preferred_time is not None) and item.status in {"rescheduled", "approved"}:
@@ -1065,6 +1067,8 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
         item.status = "rescheduled"
     elif body.status == "cancelled" and item.status in {"approved", "rescheduled"}:
         item.status = "cancelled"
+    elif body.status == "completed" and item.status == "approved":
+        item.status = "completed"
     elif body.status == "declined" and item.status == "pending":
         item.status = "declined"
     elif body.suggested_day is not None or body.suggested_time is not None:
@@ -1081,8 +1085,8 @@ def delete_guidance_history(request_id: int, db: Session = Depends(get_db), user
     item = db.get(GuidanceRequest, request_id)
     if not item or (user.role == "student" and (item.requester_id != user.id or item.requester_hidden)) or (user.role == "faculty" and (item.faculty_id != user.id or item.faculty_hidden)):
         raise HTTPException(status_code=404, detail="Request not found.")
-    if item.status not in {"cancelled", "declined"}:
-        raise HTTPException(status_code=400, detail="Cancel an active consultation before removing it from history.")
+    if item.status not in {"cancelled", "declined", "completed"}:
+        raise HTTPException(status_code=400, detail="Only cancelled, declined, or completed consultations can be removed from history.")
     if user.role == "student":
         item.requester_hidden = True
     else:
@@ -1091,6 +1095,24 @@ def delete_guidance_history(request_id: int, db: Session = Depends(get_db), user
         db.delete(item)
     db.commit()
     return Response(status_code=204)
+
+
+@app.delete("/api/guidance-history")
+def clear_guidance_history(db: Session = Depends(get_db), user: User = Depends(require_roles("student", "faculty"))) -> dict[str, int]:
+    if user.role == "student":
+        query = select(GuidanceRequest).where(GuidanceRequest.requester_id == user.id, GuidanceRequest.requester_hidden.is_(False))
+    else:
+        query = select(GuidanceRequest).where(GuidanceRequest.faculty_id == user.id, GuidanceRequest.faculty_hidden.is_(False))
+    items = db.scalars(query.where(GuidanceRequest.status.in_(("cancelled", "declined", "completed")))).all()
+    for item in items:
+        if user.role == "student":
+            item.requester_hidden = True
+        else:
+            item.faculty_hidden = True
+        if item.requester_hidden and item.faculty_hidden:
+            db.delete(item)
+    db.commit()
+    return {"cleared": len(items)}
 
 
 @app.get("/api/collaborations")
