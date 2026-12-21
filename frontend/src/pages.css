@@ -321,6 +321,7 @@
 .modal-card { width: min(100%, 500px); max-height: min(88vh, 760px); overflow: auto; padding: 20px; border: 1px solid rgba(255,255,255,.4); border-radius: 15px; background: #fff; box-shadow: 0 24px 80px rgba(20, 36, 62, .24); }
 .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 15px; }.modal-heading h2 { margin: 4px 0 0; color: #24344e; font-size: 19px; letter-spacing: -.04em; }
 .modal-person { display: flex; align-items: center; gap: 8px; padding: 9px; margin-bottom: 15px; border: 1px solid #e9edf2; border-radius: 9px; background: #fafbfd; }.modal-person > div { display: flex; flex-direction: column; gap: 3px; }.modal-person strong { color: #374760; font-size: 12px; }.modal-person small { color: #8390a3; font-size: 12px; }
+.stack-form > .modal-person { margin-bottom: 0; }
 .stack-form label > small { color: #8a96a7; font-size: 12px; font-weight: 400; }.stack-form input, .stack-form select, .stack-form textarea { min-height: 38px; }.stack-form textarea { min-height: 85px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 7px; padding-top: 3px; }
 .reschedule-help, .reschedule-empty p { margin: 0; color: #63758f; font-size: 13px; line-height: 1.55; }.reschedule-empty { display: flex; flex-direction: column; gap: 18px; }

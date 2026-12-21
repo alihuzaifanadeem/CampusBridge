@@ -459,10 +459,12 @@ function CampusFilterGroup({ options, value, onChange }) {
 }
 
 function ConsultationRequestDialog({ faculty, onClose }) {
-  const { createGuidance } = useCampusBridge()
+  const { createGuidance, users } = useCampusBridge()
+  const [selectedFacultyId, setSelectedFacultyId] = useState(faculty ? String(faculty.id) : '')
   const [form, setForm] = useState({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' })
   const [busy, setBusy] = useState(false)
-  const facultyWorkingDays = weekdays.filter(day => !(faculty.schedule || []).some(slot => slot.day === day && slot.off))
+  const selectedFaculty = faculty || users.find(person => String(person.id) === selectedFacultyId && person.role === 'faculty' && person.verified)
+  const facultyWorkingDays = selectedFaculty ? weekdays.filter(day => !(selectedFaculty.schedule || []).some(slot => slot.day === day && slot.off)) : []
   useEffect(() => {
     const closeOnEscape = event => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', closeOnEscape)
@@ -470,17 +472,17 @@ function ConsultationRequestDialog({ faculty, onClose }) {
   }, [onClose])
   const submit = async event => {
     event.preventDefault()
-    if (busy) return
+    if (busy || !selectedFaculty) return
     setBusy(true)
     try {
       const requested_slot = `${form.preferred_day}${form.preferred_time ? ` · ${form.preferred_time}` : ''}`
-      await createGuidance({ topic: form.topic, message: form.message, requested_slot, faculty_id: faculty.id })
+      await createGuidance({ topic: form.topic, message: form.message, requested_slot, faculty_id: selectedFaculty.id })
       onClose()
     } catch {
       setBusy(false)
     }
   }
-  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="consultation-dialog-title"><div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2 id="consultation-dialog-title">Request a consultation</h2></div><button type="button" className="icon-button" aria-label="Close consultation form" onClick={onClose}><X size={18} /></button></div><div className="modal-person"><Avatar user={faculty} size="sm" /><div><strong>{faculty.full_name}</strong><small>{faculty.department} · {faculty.campus}</small></div></div><form onSubmit={submit} className="stack-form"><label>Topic<input autoFocus required minLength="3" maxLength="160" value={form.topic} onChange={event => setForm({ ...form, topic: event.target.value })} placeholder="e.g. Final year project proposal" /></label><label>What would you like to discuss?<textarea required minLength="10" maxLength="1000" rows="4" value={form.message} onChange={event => setForm({ ...form, message: event.target.value })} placeholder="Share a few details so the faculty member can prepare…" /></label><label>Preferred day<select value={form.preferred_day} onChange={event => setForm({ ...form, preferred_day: event.target.value })}><option>Flexible</option>{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label><label>Preferred timing<input type="time" value={form.preferred_time} onChange={event => setForm({ ...form, preferred_time: event.target.value })} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}><Send size={15} />{busy ? 'Sending…' : 'Send request'}</button></div></form></section></div>
+  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="consultation-dialog-title"><div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2 id="consultation-dialog-title">Request a consultation</h2></div><button type="button" className="icon-button" aria-label="Close consultation form" onClick={onClose}><X size={18} /></button></div><form onSubmit={submit} className="stack-form">{!faculty && <label>Faculty member<select required autoFocus value={selectedFacultyId} onChange={event => { setSelectedFacultyId(event.target.value); setForm(current => ({ ...current, preferred_day: 'Flexible', preferred_time: '' })) }}><option value="">Select a verified faculty member</option>{users.filter(person => person.role === 'faculty' && person.verified).map(person => <option key={person.id} value={person.id}>{person.full_name} · {person.department}</option>)}</select></label>}{selectedFaculty && <div className="modal-person"><Avatar user={selectedFaculty} size="sm" /><div><strong>{selectedFaculty.full_name}</strong><small>{selectedFaculty.department} · {selectedFaculty.campus}</small></div></div>}<label>Topic<input autoFocus={Boolean(faculty)} required minLength="3" maxLength="160" value={form.topic} onChange={event => setForm({ ...form, topic: event.target.value })} placeholder="e.g. Final year project proposal" /></label><label>What would you like to discuss?<textarea required minLength="10" maxLength="1000" rows="4" value={form.message} onChange={event => setForm({ ...form, message: event.target.value })} placeholder="Share a few details so the faculty member can prepare…" /></label><label>Preferred day<select value={form.preferred_day} disabled={!selectedFaculty} onChange={event => setForm({ ...form, preferred_day: event.target.value })}><option>Flexible</option>{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label><label>Preferred timing<input type="time" value={form.preferred_time} disabled={!selectedFaculty} onChange={event => setForm({ ...form, preferred_time: event.target.value })} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !selectedFaculty}><Send size={15} />{busy ? 'Sending…' : 'Send request'}</button></div></form></section></div>
 }
 
 function FacultyCard({ person, availabilityOptions, onConsult, canConsult }) {
@@ -856,12 +858,11 @@ function StudentTimeDialog({ requestItem, onClose, onUpdate }) {
 
 export function RequestsPage() {
   const location = useLocation()
-  const { user, guidance, users, isLive, createGuidance, updateGuidance, refreshGuidance } = useCampusBridge()
+  const { user, guidance, isLive, updateGuidance, refreshGuidance } = useCampusBridge()
   const [modal, setModal] = useState(false)
   const [rescheduleRequest, setRescheduleRequest] = useState(null)
   const [studentTimeRequest, setStudentTimeRequest] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
-  const [form, setForm] = useState({ faculty_id: '', topic: '', message: '', requested_slot: 'Flexible' })
   const isFaculty = user.role === 'faculty'
   const list = guidance.filter(item => isFaculty ? item.faculty?.id === user.id : item.requester?.id === user.id)
   useEffect(() => {
@@ -874,7 +875,6 @@ export function RequestsPage() {
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
   }, [isLive, refreshGuidance])
   useEffect(() => { const targetId = decodeURIComponent(location.hash.slice(1)); if (targetId) requestAnimationFrame(() => document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' })) }, [location.hash, list.length])
-  const submit = async event => { event.preventDefault(); try { await createGuidance({ ...form, faculty_id: Number(form.faculty_id) }); setModal(false); setForm({ faculty_id: '', topic: '', message: '', requested_slot: 'Flexible' }) } catch {} }
   const refreshRequests = async () => { setRefreshing(true); await refreshGuidance(true); setRefreshing(false) }
   return <div className="requests-page"><PageHeading eyebrow="Academic guidance" title={isFaculty ? 'Consultation requests' : 'Assistance requests'} description={isFaculty ? 'Review and respond to student requests for your guidance.' : 'Keep track of mentorship and consultation requests you have sent.'} action={user.role === 'student' && <button className="button button-primary" onClick={() => setModal(true)}><Plus size={16} />New request</button>} />
     <div className="request-summary"><Metric icon={CircleHelp} value={list.length} label="Total requests" tone="blue" /><Metric icon={Clock3} value={list.filter(item => item.status === 'pending').length} label="Awaiting response" tone="amber" /><Metric icon={CheckCircle2} value={list.filter(item => item.status === 'approved').length} label="Approved" tone="green" /></div>
@@ -902,7 +902,7 @@ export function RequestsPage() {
       </div></section>
     {rescheduleRequest && <RescheduleDialog key={rescheduleRequest.id} requestItem={rescheduleRequest} faculty={user} onClose={() => setRescheduleRequest(null)} onSuggest={updateGuidance} />}
     {studentTimeRequest && <StudentTimeDialog key={studentTimeRequest.id} requestItem={studentTimeRequest} onClose={() => setStudentTimeRequest(null)} onUpdate={updateGuidance} />}
-    {modal && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setModal(false)}><div className="modal-card"><div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2>New consultation request</h2></div><button className="icon-button" onClick={() => setModal(false)}><X size={18} /></button></div><form onSubmit={submit} className="stack-form"><label>Faculty member<select required value={form.faculty_id} onChange={e => setForm({ ...form, faculty_id: e.target.value })}><option value="">Select a verified faculty member</option>{users.filter(item => item.role === 'faculty' && item.verified).map(person => <option key={person.id} value={person.id}>{person.full_name} · {person.department}</option>)}</select></label><label>Topic<input required minLength={3} value={form.topic} onChange={e => setForm({ ...form, topic: e.target.value })} placeholder="e.g. Research methods for my project" /></label><label>Message<textarea rows="4" required minLength={10} value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} placeholder="What kind of guidance are you looking for?" /></label><label>Preferred time<select value={form.requested_slot} onChange={e => setForm({ ...form, requested_slot: e.target.value })}><option>Flexible</option><option>Monday morning</option><option>Tuesday afternoon</option><option>Wednesday morning</option><option>Thursday afternoon</option></select></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={() => setModal(false)}>Cancel</button><button className="button button-primary"><Send size={15} />Send request</button></div></form></div></div>}
+    {modal && <ConsultationRequestDialog onClose={() => setModal(false)} />}
   </div>
 }
 

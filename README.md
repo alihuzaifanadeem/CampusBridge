@@ -77,6 +77,8 @@ Google/Microsoft sign-in appears when registered provider credentials are config
 
 ### Consultation time proposals
 
+Students use the same **Request a consultation** form from the faculty directory, a faculty profile, or **Assistance requests → New request**. New request first asks for a verified faculty member, then shows the same topic, message, preferred day, and preferred timing fields. The day list excludes that faculty member's marked days off.
+
 Faculty use **Assistance requests → Suggest new time** to choose a day and start time from their published consultation hours. The request then shows the proposed time to the student with **Accept faculty time**, **Request another time**, and **Cancel request** actions. **Accept faculty time** is on the request card; the **Request another time** dialog only submits an alternative. Its day list includes only days with published consultation blocks, and the chosen 30-minute start must fit inside one of those blocks. The API enforces the same rule. Accepting changes the request to Approved. A student's alternative returns it to Pending so faculty can respond again. The Assistance requests page checks for updates while open and focused, and **Refresh requests** fetches changes immediately without reloading the site.
 
 During migration, older requests marked Rescheduled without a saved faculty day or time return to Pending. No faculty time can be recovered from those records; the faculty member must submit a new suggestion before the student can accept it.
