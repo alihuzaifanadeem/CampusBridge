@@ -513,14 +513,20 @@ function FacultySearchPicker({ users, token, isLive, onSelect }) {
 function ConsultationRequestDialog({ faculty, onClose }) {
   const { createGuidance, users, token, isLive } = useCampusBridge()
   const [pickedFaculty, setPickedFaculty] = useState(null)
-  const [form, setForm] = useState({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' })
+  const [form, setForm] = useState({ topic: '', message: '', preferred_day: faculty?.schedule?.length ? '' : 'Flexible', preferred_time: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const selectedFaculty = faculty || pickedFaculty
-  const windows = consultationWindows(selectedFaculty?.schedule)
-  const daysOff = new Set((selectedFaculty?.schedule || []).filter(slot => slot.off).map(slot => slot.day))
-  const facultyWorkingDays = windows.length ? [...new Set(windows.map(slot => slot.day))] : weekdays.filter(day => !daysOff.has(day))
+  const hasPublishedSchedule = Boolean(selectedFaculty?.schedule?.length)
+  const windows = facultyApprovalWindows(selectedFaculty?.schedule)
+  const facultyWorkingDays = [...new Set(windows.map(slot => slot.day))]
   const dayWindows = windows.filter(slot => slot.day === form.preferred_day)
+  const startTimes = [...new Set(dayWindows.flatMap(slot => {
+    const times = []
+    for (let start = slot.start; start + 30 <= slot.end; start += 15) times.push(start)
+    return times
+  }))].sort((a, b) => a - b)
+  const timeValue = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
   useEffect(() => {
     const closeOnEscape = event => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', closeOnEscape)
@@ -530,8 +536,16 @@ function ConsultationRequestDialog({ faculty, onClose }) {
     event.preventDefault()
     if (busy || !selectedFaculty) return
     const start = scheduleMinutes(form.preferred_time)
-    if (form.preferred_day !== 'Flexible' && dayWindows.length && (start == null || !dayWindows.some(slot => start >= slot.start && start + 30 <= slot.end))) {
+    if (hasPublishedSchedule && !windows.length) {
+      setError('This faculty member has no published consultation hours. Choose another faculty member or try again after their schedule is updated.')
+      return
+    }
+    if ((hasPublishedSchedule || form.preferred_day !== 'Flexible') && (start == null || !dayWindows.some(slot => start >= slot.start && start + 30 <= slot.end))) {
       setError('Choose a 30-minute start time within the faculty member’s consultation hours.')
+      return
+    }
+    if (!hasPublishedSchedule && form.preferred_day === 'Flexible' && form.preferred_time && (start < scheduleStartMinutes || start + 30 > scheduleEndMinutes)) {
+      setError('Choose a time between 8:30 AM and 5:30 PM, or leave it flexible.')
       return
     }
     setBusy(true)
@@ -548,18 +562,19 @@ function ConsultationRequestDialog({ faculty, onClose }) {
   return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
     <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="consultation-dialog-title">
       <div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2 id="consultation-dialog-title">Request a consultation</h2></div><button type="button" className="icon-button" aria-label="Close consultation form" onClick={onClose}><X size={18} /></button></div>
-      {!selectedFaculty && <FacultySearchPicker users={users} token={token} isLive={isLive} onSelect={person => { setPickedFaculty(person); setForm(current => ({ ...current, preferred_day: 'Flexible', preferred_time: '' })); setError('') }} />}
+      {!selectedFaculty && <FacultySearchPicker users={users} token={token} isLive={isLive} onSelect={person => { setPickedFaculty(person); setForm(current => ({ ...current, preferred_day: person.schedule?.length ? '' : 'Flexible', preferred_time: '' })); setError('') }} />}
       {selectedFaculty && <form onSubmit={submit} className="stack-form">
         <div className="modal-person"><Avatar user={selectedFaculty} size="sm" /><div><strong>{selectedFaculty.full_name}</strong><small>{selectedFaculty.department} · {selectedFaculty.campus}</small></div>{!faculty && <button type="button" className="faculty-picker-change" onClick={() => { setPickedFaculty(null); setForm(current => ({ ...current, preferred_day: 'Flexible', preferred_time: '' })); setError('') }}>Change</button>}</div>
         <label>Topic<input autoFocus={Boolean(faculty)} required minLength="3" maxLength="160" value={form.topic} onChange={event => setForm({ ...form, topic: event.target.value })} placeholder="e.g. Final year project proposal" /></label>
         <label>What would you like to discuss?<textarea required minLength="10" maxLength="1000" rows="4" value={form.message} onChange={event => setForm({ ...form, message: event.target.value })} placeholder="Share a few details so the faculty member can prepare…" /></label>
-        <label>Preferred day<select value={form.preferred_day} onChange={event => { setForm({ ...form, preferred_day: event.target.value, preferred_time: '' }); setError('') }}><option>Flexible</option>{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label>
-        {windows.length > 0 && form.preferred_day === 'Flexible' && <small className="consultation-time-help">Choose a day to see this faculty member’s consultation hours, or keep Flexible.</small>}
-        {!windows.length && <small className="consultation-time-help">Consultation hours are not published yet. Share a preferred day and time; the faculty member will confirm.</small>}
-        <label>Preferred timing<input type="time" required={form.preferred_day !== 'Flexible'} value={form.preferred_time} onChange={event => { setForm({ ...form, preferred_time: event.target.value }); setError('') }} /></label>
-        {dayWindows.length > 0 && <small className="consultation-time-help">Available consultation hours: {dayWindows.map(slot => `${scheduleTimeLabel(`${String(Math.floor(slot.start / 60)).padStart(2, '0')}:${String(slot.start % 60).padStart(2, '0')}`)}–${scheduleTimeLabel(`${String(Math.floor(slot.end / 60)).padStart(2, '0')}:${String(slot.end % 60).padStart(2, '0')}`)}`).join(', ')}. Choose a start time with at least 30 minutes remaining.</small>}
+        <label>Preferred day<select required value={hasPublishedSchedule && !facultyWorkingDays.includes(form.preferred_day) ? '' : form.preferred_day} onChange={event => { setForm({ ...form, preferred_day: event.target.value, preferred_time: '' }); setError('') }}><option value="">Choose a consultation day</option>{!hasPublishedSchedule && <option value="Flexible">Flexible</option>}{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label>
+        {hasPublishedSchedule && !windows.length && <small className="consultation-time-help">No consultation hours are published for this faculty member yet.</small>}
+        {!hasPublishedSchedule && <small className="consultation-time-help">No weekly schedule is published. Choose a flexible day or a weekday; the faculty member will confirm a free 30-minute time.</small>}
+        {form.preferred_day !== 'Flexible' && <label>Preferred timing<select required value={form.preferred_time} onChange={event => { setForm({ ...form, preferred_time: event.target.value }); setError('') }}><option value="">Choose a start time</option>{startTimes.map(minutes => <option key={minutes} value={timeValue(minutes)}>{scheduleTimeLabel(timeValue(minutes))}</option>)}</select></label>}
+        {form.preferred_day === 'Flexible' && <label>Preferred timing (optional)<input type="time" min="08:30" max="17:30" value={form.preferred_time} onChange={event => { setForm({ ...form, preferred_time: event.target.value }); setError('') }} /></label>}
+        {hasPublishedSchedule && dayWindows.length > 0 && <small className="consultation-time-help">Consultation hours: {dayWindows.map(slot => `${scheduleTimeLabel(timeValue(slot.start))}–${scheduleTimeLabel(timeValue(slot.end))}`).join(', ')}. Only 30-minute meeting starts are listed.</small>}
         {error && <p className="schedule-form-error" role="alert">{error}</p>}
-        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}><Send size={15} />{busy ? 'Sending…' : 'Send request'}</button></div>
+        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || (hasPublishedSchedule && !windows.length)}><Send size={15} />{busy ? 'Sending…' : 'Send request'}</button></div>
       </form>}
     </section>
   </div>

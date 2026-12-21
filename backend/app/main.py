@@ -943,7 +943,23 @@ def create_guidance(body: GuidanceCreate, db: Session = Depends(get_db), user: U
     faculty = db.get(User, body.faculty_id)
     if not faculty or faculty.role != "faculty" or not faculty.active or not faculty.verified:
         raise HTTPException(status_code=404, detail="Verified faculty profile not found.")
-    item = GuidanceRequest(requester_id=user.id, faculty_id=faculty.id, topic=body.topic.strip(), message=body.message.strip(), requested_slot=body.requested_slot)
+    requested_slot = body.requested_slot.strip()
+    match = re.fullmatch(
+        r"(Flexible|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\s*(?:·|at)\s*((?:[01]\d|2[0-3]):[0-5]\d))?",
+        requested_slot,
+    )
+    if not match:
+        raise HTTPException(status_code=400, detail="Choose a valid consultation day and time.")
+    day, time = match.groups()
+    if faculty.schedule:
+        if day == "Flexible" or not time or not _within_consultation_hours(faculty, day, time):
+            raise HTTPException(status_code=400, detail="Choose a 30-minute start time within the faculty member's published consultation hours.")
+    elif day == "Flexible":
+        if time and not any(_within_faculty_approval_hours(faculty, workday, time) for workday in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")):
+            raise HTTPException(status_code=400, detail="Choose a time between 8:30 AM and 5:30 PM, or leave it flexible.")
+    elif not time or not _within_faculty_approval_hours(faculty, day, time):
+        raise HTTPException(status_code=400, detail="Choose a 30-minute time on a working day between 8:30 AM and 6:00 PM.")
+    item = GuidanceRequest(requester_id=user.id, faculty_id=faculty.id, topic=body.topic.strip(), message=body.message.strip(), requested_slot=requested_slot)
     db.add(item)
     db.commit()
     db.refresh(item)
