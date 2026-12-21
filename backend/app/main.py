@@ -995,22 +995,10 @@ def _requested_slot_preference(value: str | None) -> tuple[str | None, int | Non
 
 def _within_faculty_approval_hours(faculty: User, day: str, time: str) -> bool:
     schedule = faculty.schedule or []
-    days_off = {slot.get("day") for slot in schedule if slot.get("off")}
-    if day in days_off:
-        return False
+    if schedule:
+        return _within_consultation_hours(faculty, day, time)
     proposed = _schedule_minutes(time)
-    if proposed is None or proposed < 8 * 60 + 30 or proposed + 30 > 18 * 60:
-        return False
-    for slot in schedule:
-        if slot.get("day") != day or slot.get("off") or slot.get("kind") == "consultation":
-            continue
-        start = _schedule_minutes(slot.get("start_time") or slot.get("time"))
-        end = _schedule_minutes(slot.get("end_time"))
-        if start is not None and end is None:
-            end = start + 60
-        if start is not None and end is not None and proposed < end and proposed + 30 > start:
-            return False
-    return True
+    return day in {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"} and proposed is not None and 8 * 60 + 30 <= proposed and proposed + 30 <= 18 * 60
 
 
 @app.patch("/api/guidance-requests/{request_id}")
@@ -1039,7 +1027,7 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
         if not may_set_time or not body.suggested_day or not body.suggested_time:
             raise HTTPException(status_code=400, detail="Choose a consultation day and time before approving the request.")
         if not _within_faculty_approval_hours(user, body.suggested_day, body.suggested_time):
-            raise HTTPException(status_code=400, detail="Choose a free 30-minute time from your schedule.")
+            raise HTTPException(status_code=400, detail="Choose a 30-minute time within published consultation hours, or a working day when no schedule exists.")
         preferred_day, preferred_time = _requested_slot_preference(item.requested_slot)
         if (preferred_day and body.suggested_day != preferred_day) or (preferred_time is not None and _schedule_minutes(body.suggested_time) != preferred_time):
             raise HTTPException(status_code=400, detail="The chosen time differs from the student's preference. Suggest a new time instead.")

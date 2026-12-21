@@ -48,20 +48,35 @@ class GuidanceRescheduleTests(unittest.TestCase):
                     with self.assertRaises(HTTPException):
                         main.update_guidance(specific_day_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Thursday", suggested_time="15:00"), db, faculty)
 
-                    unscheduled_faculty = User(email=f"faculty-{uuid4()}@example.com", full_name="Faculty without office hours", password_hash="test", role="faculty", schedule=[
-                        {"day": "Monday", "start_time": "12:00", "end_time": "14:00", "kind": "lecture", "label": "Class"},
-                        {"day": "Tuesday", "off": True},
-                    ])
+                    unscheduled_faculty = User(email=f"faculty-{uuid4()}@example.com", full_name="Faculty without a schedule", password_hash="test", role="faculty", schedule=[])
                     db.add(unscheduled_faculty)
                     db.flush()
                     free_day_request = GuidanceRequest(requester_id=student.id, faculty_id=unscheduled_faculty.id, topic="Flexible day", message="Can we meet at one?", requested_slot="Flexible · 13:00")
                     db.add(free_day_request)
                     db.flush()
-                    for day, time in (("Monday", "13:00"), ("Tuesday", "13:00"), ("Wednesday", "14:00")):
+                    for day, time in (("Saturday", "13:00"), ("Sunday", "13:00"), ("Wednesday", "14:00")):
                         with self.assertRaises(HTTPException):
                             main.update_guidance(free_day_request.id, main.RequestStatusUpdate(status="approved", suggested_day=day, suggested_time=time), db, unscheduled_faculty)
                     free_day_approved = main.update_guidance(free_day_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Wednesday", suggested_time="13:00"), db, unscheduled_faculty)
                     self.assertEqual((free_day_approved["status"], free_day_approved["suggested_day"], free_day_approved["suggested_time"]), ("approved", "Wednesday", "13:00"))
+
+                    no_consult_faculty = User(email=f"faculty-{uuid4()}@example.com", full_name="Faculty without consultation hours", password_hash="test", role="faculty", schedule=[
+                        {"day": "Monday", "start_time": "12:00", "end_time": "14:00", "kind": "lecture", "label": "Class"},
+                        {"day": "Tuesday", "off": True},
+                    ])
+                    db.add(no_consult_faculty)
+                    db.flush()
+                    no_consult_request = GuidanceRequest(requester_id=student.id, faculty_id=no_consult_faculty.id, topic="Need office hours", message="Can we meet at one?", requested_slot="Flexible · 13:00")
+                    db.add(no_consult_request)
+                    db.flush()
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(no_consult_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Wednesday", suggested_time="13:00"), db, no_consult_faculty)
+
+                    end_of_window_request = GuidanceRequest(requester_id=student.id, faculty_id=faculty.id, topic="At closing time", message="Can we meet at eleven?", requested_slot="Flexible · 11:00")
+                    db.add(end_of_window_request)
+                    db.flush()
+                    with self.assertRaises(HTTPException):
+                        main.update_guidance(end_of_window_request.id, main.RequestStatusUpdate(status="approved", suggested_day="Monday", suggested_time="11:00"), db, faculty)
 
                     legacy_approved = GuidanceRequest(requester_id=student.id, faculty_id=unscheduled_faculty.id, topic="Earlier approval", message="Please confirm a meeting day.", requested_slot="Flexible · 13:00", status="approved")
                     db.add(legacy_approved)

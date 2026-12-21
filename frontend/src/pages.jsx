@@ -55,21 +55,8 @@ const consultationWindows = schedule => {
     .sort((first, second) => weekdays.indexOf(first.day) - weekdays.indexOf(second.day) || first.start - second.start)
 }
 const facultyApprovalWindows = schedule => {
-  const blocks = schedule || []
-  const daysOff = new Set(blocks.filter(slot => slot.off).map(slot => slot.day))
-  return weekdays.filter(day => !daysOff.has(day)).flatMap(day => {
-    let free = [{ day, start: scheduleStartMinutes, end: scheduleEndMinutes }]
-    for (const block of blocks.filter(slot => slot.day === day && !slot.off && slot.kind !== 'consultation')) {
-      const start = scheduleMinutes(block.start_time || block.time)
-      const end = scheduleMinutes(block.end_time) ?? (start == null ? null : start + 60)
-      if (start == null || end == null) continue
-      free = free.flatMap(slot => start >= slot.end || end <= slot.start ? [slot] : [
-        { ...slot, end: Math.max(slot.start, start) },
-        { ...slot, start: Math.min(slot.end, end) },
-      ].filter(part => part.end - part.start >= 30))
-    }
-    return free
-  })
+  if (schedule?.length) return consultationWindows(schedule)
+  return weekdays.slice(0, 5).map(day => ({ day, start: scheduleStartMinutes, end: scheduleEndMinutes, label: 'Working day' }))
 }
 function WeeklySchedule({ schedule = [], onRemove, compact = false }) {
   const events = schedule.map((item, index) => ({ item, index })).filter(event => !event.item.off)
@@ -873,7 +860,8 @@ function RescheduleDialog({ requestItem, faculty, onClose, onSuggest, mode = 'su
   const allWindows = mode === 'approve' ? facultyApprovalWindows(faculty.schedule) : publishedWindows
   const preference = requestedSlotPreference(requestItem.requested_slot)
   const approving = mode === 'approve'
-  const windows = approving ? allWindows.filter(slot => (!preference.day || slot.day === preference.day) && (preference.time == null || (preference.time >= slot.start && preference.time + 30 <= slot.end))) : allWindows
+  const windows = approving ? allWindows.filter(slot => !preference.day || slot.day === preference.day) : allWindows
+  const approvalDays = [...new Set(windows.map(slot => slot.day))]
   const previous = scheduleMinutes(requestItem.suggested_time)
   const previousIndex = windows.findIndex(slot => previous != null && slot.day === requestItem.suggested_day && previous >= slot.start && previous + 30 <= slot.end)
   const [selectedIndex, setSelectedIndex] = useState(approving ? '' : Math.max(0, previousIndex))
@@ -881,6 +869,9 @@ function RescheduleDialog({ requestItem, faculty, onClose, onSuggest, mode = 'su
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const selected = windows[selectedIndex]
+  const selectedDayWindows = selected ? windows.map((slot, index) => ({ slot, index })).filter(({ slot }) => slot.day === selected.day) : []
+  const proposedTime = scheduleMinutes(time)
+  const timeFits = Boolean(selected && proposedTime != null && proposedTime >= selected.start && proposedTime + 30 <= selected.end)
   useEffect(() => {
     const closeOnEscape = event => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', closeOnEscape)
@@ -889,8 +880,7 @@ function RescheduleDialog({ requestItem, faculty, onClose, onSuggest, mode = 'su
   const submit = async event => {
     event.preventDefault()
     if (!selected || busy) return
-    const proposed = scheduleMinutes(time)
-    if (proposed == null || proposed < selected.start || proposed + 30 > selected.end) {
+    if (!timeFits) {
       setError('Choose a 30-minute start time within the selected consultation block.')
       return
     }
@@ -905,14 +895,19 @@ function RescheduleDialog({ requestItem, faculty, onClose, onSuggest, mode = 'su
       <div className="modal-person"><Avatar user={requestItem.requester} size="sm" /><div><strong>{requestItem.requester?.full_name}</strong><small>{requestItem.topic}</small></div></div>
       {approving && <div className="request-proposal request-proposal-dialog"><Clock3 size={17} /><span><strong>Student prefers</strong>{preferredSlotLabel(requestItem.requested_slot)}</span></div>}
       {windows.length ? <form className="stack-form" onSubmit={submit}>
-        <p className="reschedule-help">{approving ? 'Choose a free day from your schedule. Days off and teaching or research events are excluded. Approval confirms this 30-minute meeting.' : 'Choose from your published consultation hours. The proposed meeting lasts 30 minutes.'}</p>
-        <label>{approving ? 'Available schedule time' : 'Available consultation block'}<select required value={selectedIndex} onChange={event => { const index = Number(event.target.value); setSelectedIndex(event.target.value); setTime(approving && preference.time != null ? timeValue(preference.time) : timeValue(windows[index].start)); setError('') }}>{approving && <option value="">Choose a consultation day</option>}{windows.map((slot, index) => <option value={index} key={`${slot.day}-${slot.start}-${index}`}>{slot.day} · {scheduleTimeLabel(timeValue(slot.start))}–{scheduleTimeLabel(timeValue(slot.end))}</option>)}</select></label>
+        <p className="reschedule-help">{approving ? faculty.schedule?.length ? 'Choose a consultation day from your published schedule. The meeting must fit inside a 30-minute consultation slot.' : 'No weekly schedule is published yet. Choose a working day and confirm a 30-minute meeting between 8:30 AM and 6:00 PM.' : 'Choose from your published consultation hours. The proposed meeting lasts 30 minutes.'}</p>
+        {approving ? <>
+          <label>{faculty.schedule?.length ? 'Consultation day' : 'Working day'}<select required value={selected?.day || ''} onChange={event => { const day = event.target.value; const match = windows.findIndex(slot => slot.day === day && preference.time != null && preference.time >= slot.start && preference.time + 30 <= slot.end); const index = match >= 0 ? match : windows.findIndex(slot => slot.day === day); setSelectedIndex(index < 0 ? '' : String(index)); setTime(preference.time != null ? timeValue(preference.time) : index < 0 ? '' : timeValue(windows[index].start)); setError('') }}><option value="">Choose a day</option>{approvalDays.map(day => <option key={day} value={day}>{day}</option>)}</select></label>
+          {selected && <p className="reschedule-help">{faculty.schedule?.length ? 'Consultation hours' : 'Working hours'} on {selected.day}: {selectedDayWindows.map(({ slot }) => `${scheduleTimeLabel(timeValue(slot.start))}–${scheduleTimeLabel(timeValue(slot.end))}`).join(', ')}</p>}
+          {selectedDayWindows.length > 1 && preference.time == null && <label>Consultation hours<select value={selectedIndex} onChange={event => { const index = Number(event.target.value); setSelectedIndex(event.target.value); setTime(timeValue(windows[index].start)); setError('') }}>{selectedDayWindows.map(({ slot, index }) => <option value={index} key={`${slot.day}-${slot.start}-${index}`}>{scheduleTimeLabel(timeValue(slot.start))}–{scheduleTimeLabel(timeValue(slot.end))}</option>)}</select></label>}
+        </> : <label>Available consultation block<select required value={selectedIndex} onChange={event => { const index = Number(event.target.value); setSelectedIndex(event.target.value); setTime(timeValue(windows[index].start)); setError('') }}>{windows.map((slot, index) => <option value={index} key={`${slot.day}-${slot.start}-${index}`}>{slot.day} · {scheduleTimeLabel(timeValue(slot.start))}–{scheduleTimeLabel(timeValue(slot.end))}</option>)}</select></label>}
         {selected && <label>{approving ? 'Confirmed start time' : 'Proposed start time'}<input type="time" required min={timeValue(selected.start)} max={timeValue(selected.end - 30)} readOnly={approving && preference.time != null} value={time} onChange={event => { setTime(event.target.value); setError('') }} /></label>}
-        {approving && preference.time != null && <small className="consultation-time-help">The student chose this time. Select a different day if needed, or suggest a new time instead.</small>}
+        {approving && preference.time != null && selected && !timeFits && <p className="schedule-form-error" role="alert">{scheduleTimeLabel(timeValue(preference.time))} does not fit a 30-minute consultation on {selected.day}. Choose another day or suggest a new time.</p>}
+        {approving && preference.time != null && selected && timeFits && <small className="consultation-time-help">The student requested this start time. Choose a different day if needed.</small>}
         {error && <p className="schedule-form-error" role="alert">{error}</p>}
-        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}><CalendarDays size={15} />{busy ? 'Saving…' : approving ? requestItem.status === 'approved' ? 'Save confirmed time' : 'Approve at this time' : 'Send suggested time'}</button></div>
+        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>{approving && !timeFits && requestItem.status === 'pending' && publishedWindows.length > 0 && <button type="button" className="button button-secondary" onClick={onSuggestAnother}>Suggest new time</button>}<button type="submit" className="button button-primary" disabled={busy || approving && !timeFits}><CalendarDays size={15} />{busy ? 'Saving…' : approving ? requestItem.status === 'approved' ? 'Save confirmed time' : 'Approve at this time' : 'Send suggested time'}</button></div>
       </form> : <div className="reschedule-empty">
-        <p>{approving && allWindows.length ? 'No free slot matches the student’s preferred day and time. Update your schedule or suggest another time if this request is still pending.' : 'Free a time in your schedule before choosing a meeting time.'}</p>
+        <p>{approving && faculty.schedule?.length ? preference.day ? `No published consultation hours are available on ${preference.day}. Update your schedule or suggest another day and time.` : 'No consultation hours are published in your weekly schedule. Add a consultation block before approving.' : 'Publish consultation hours before choosing a meeting time.'}</p>
         <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Close</button>{approving && requestItem.status === 'pending' && publishedWindows.length ? <button type="button" className="button button-primary" onClick={onSuggestAnother}>Suggest another time</button> : <Link className="button button-primary" to="/schedule" onClick={onClose}>Edit availability</Link>}</div>
       </div>}
     </section>
