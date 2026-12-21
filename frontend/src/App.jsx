@@ -287,6 +287,16 @@ export default function App() {
     setGuidance(items => items.map(item => item.id === id ? next : item)); notify(payload.status ? `Request ${payload.status}.` : 'Your updated preferred time was sent to the faculty member.'); return next
   }
 
+  const deleteGuidance = async id => {
+    if (isLive) {
+      try { await request(`/guidance-requests/${id}`, { method: 'DELETE' }, token) }
+      catch (error) { notify(error.message || 'Could not remove the request.', 'error'); return false }
+    }
+    setGuidance(items => items.filter(item => item.id !== id))
+    notify('Consultation removed from your history.')
+    return true
+  }
+
   const createCollaboration = async payload => {
     if (isLive) {
       try { const item = await postJson('/collaborations', payload, token); setCollaborations(items => [item, ...items]); notify('Collaboration request published.'); return }
@@ -368,7 +378,7 @@ export default function App() {
     }
   }
 
-  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, deletePost, toggleLike, setReaction, recordView, toggleSave, addComment, createGuidance, updateGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto, recordView])
+  const value = useMemo(() => ({ user, token, isLive, authReady, posts, setPosts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, clearToast: () => setToast(null), notify, searchQuery, setSearchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, updateProfileCover, updateProfilePhoto, login, logout, createPost, deletePost, toggleLike, setReaction, recordView, toggleSave, addComment, createGuidance, updateGuidance, deleteGuidance, createCollaboration, respondCollaboration, updateProfile }), [user, token, isLive, authReady, posts, users, guidance, collaborations, notificationItems, notificationReadKeys, notificationReadReady, unreadNotificationCount, markNotificationsRead, dismissNotifications, toast, searchQuery, directoryFilters, refreshDirectoryFilters, feedRefreshing, refreshFeed, refreshGuidance, notify, updateProfileCover, updateProfilePhoto, recordView])
 
   return <Context.Provider value={value}>
     <Routes>

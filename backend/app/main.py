@@ -931,9 +931,9 @@ def dismiss_notifications(body: NotificationReadUpdate, db: Session = Depends(ge
 def list_guidance(db: Session = Depends(get_db), user: User = Depends(current_user)) -> list[dict[str, Any]]:
     query = select(GuidanceRequest)
     if user.role == "student" or user.role == "alumni":
-        query = query.where(GuidanceRequest.requester_id == user.id)
+        query = query.where(GuidanceRequest.requester_id == user.id, GuidanceRequest.requester_hidden.is_(False))
     elif user.role == "faculty":
-        query = query.where(GuidanceRequest.faculty_id == user.id)
+        query = query.where(GuidanceRequest.faculty_id == user.id, GuidanceRequest.faculty_hidden.is_(False))
     items = db.scalars(query.order_by(GuidanceRequest.created_at.desc())).all()
     return [guidance_dict(item) for item in items]
 
@@ -1020,24 +1020,27 @@ def _within_faculty_approval_hours(faculty: User, day: str, time: str) -> bool:
 @app.patch("/api/guidance-requests/{request_id}")
 def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> dict[str, Any]:
     item = db.get(GuidanceRequest, request_id)
-    if not item or (user.role == "faculty" and item.faculty_id != user.id) or (user.role == "student" and item.requester_id != user.id) or user.role not in {"faculty", "student"}:
+    if not item or (user.role == "faculty" and (item.faculty_id != user.id or item.faculty_hidden)) or (user.role == "student" and (item.requester_id != user.id or item.requester_hidden)) or user.role not in {"faculty", "student"}:
         raise HTTPException(status_code=404, detail="Request not found.")
     if user.role == "student":
-        if body.status == "cancelled" and item.status in {"pending", "rescheduled"}:
+        if body.status == "cancelled" and item.status in {"pending", "rescheduled", "approved"}:
             item.status = "cancelled"
         elif body.status == "approved" and item.status == "rescheduled" and item.suggested_day and item.suggested_time:
             item.status = "approved"
-        elif body.status is None and (body.preferred_day is not None or body.preferred_time is not None) and item.status == "rescheduled":
+        elif body.status is None and (body.preferred_day is not None or body.preferred_time is not None) and item.status in {"rescheduled", "approved"}:
             if not body.preferred_day or not body.preferred_time:
                 raise HTTPException(status_code=400, detail="Choose both a preferred day and time.")
-            if not _within_consultation_hours(item.faculty, body.preferred_day, body.preferred_time):
-                raise HTTPException(status_code=400, detail="Choose a 30-minute time within the faculty member's published consultation hours.")
+            if not _within_faculty_approval_hours(item.faculty, body.preferred_day, body.preferred_time):
+                raise HTTPException(status_code=400, detail="Choose a 30-minute time within published consultation hours, or a working day when no schedule exists.")
             if body.preferred_day == item.suggested_day and body.preferred_time == item.suggested_time:
                 raise HTTPException(status_code=400, detail="Choose a different time from the faculty suggestion.")
+            if item.status == "approved":
+                item.suggested_day = ""
+                item.suggested_time = ""
             item.requested_slot = f"{body.preferred_day} at {body.preferred_time}"
             item.status = "pending"
         else:
-            raise HTTPException(status_code=400, detail="Only rescheduled requests can be updated by the student.")
+            raise HTTPException(status_code=400, detail="Only active requests can be changed by the student.")
     elif body.status == "approved":
         may_set_time = item.status == "pending" or (item.status == "approved" and not item.suggested_day and not item.suggested_time)
         if not may_set_time or not body.suggested_day or not body.suggested_time:
@@ -1051,20 +1054,43 @@ def update_guidance(request_id: int, body: RequestStatusUpdate, db: Session = De
         item.suggested_time = body.suggested_time
         item.status = "approved"
     elif body.status == "rescheduled":
-        if item.status not in {"pending", "rescheduled"} or not body.suggested_day or not body.suggested_time:
+        if item.status not in {"pending", "rescheduled", "approved"} or not body.suggested_day or not body.suggested_time:
             raise HTTPException(status_code=400, detail="Choose a consultation day and time before rescheduling the request.")
-        if not _within_consultation_hours(user, body.suggested_day, body.suggested_time):
-            raise HTTPException(status_code=400, detail="Choose a 30-minute time within your published consultation hours.")
+        if not _within_faculty_approval_hours(user, body.suggested_day, body.suggested_time):
+            raise HTTPException(status_code=400, detail="Choose a 30-minute time within published consultation hours, or a working day when no schedule exists.")
+        if item.status in {"approved", "rescheduled"} and body.suggested_day == item.suggested_day and body.suggested_time == item.suggested_time:
+            raise HTTPException(status_code=400, detail="Choose a different time from the current consultation.")
         item.suggested_day = body.suggested_day
         item.suggested_time = body.suggested_time
         item.status = "rescheduled"
+    elif body.status == "cancelled" and item.status in {"approved", "rescheduled"}:
+        item.status = "cancelled"
+    elif body.status == "declined" and item.status == "pending":
+        item.status = "declined"
     elif body.suggested_day is not None or body.suggested_time is not None:
         raise HTTPException(status_code=400, detail="A suggested time requires a rescheduled status.")
-    elif body.status is not None:
-        item.status = body.status
+    else:
+        raise HTTPException(status_code=400, detail="This request cannot be changed from its current status.")
     db.commit()
     db.refresh(item)
     return guidance_dict(item)
+
+
+@app.delete("/api/guidance-requests/{request_id}", status_code=204)
+def delete_guidance_history(request_id: int, db: Session = Depends(get_db), user: User = Depends(require_roles("student", "faculty"))) -> Response:
+    item = db.get(GuidanceRequest, request_id)
+    if not item or (user.role == "student" and (item.requester_id != user.id or item.requester_hidden)) or (user.role == "faculty" and (item.faculty_id != user.id or item.faculty_hidden)):
+        raise HTTPException(status_code=404, detail="Request not found.")
+    if item.status not in {"cancelled", "declined"}:
+        raise HTTPException(status_code=400, detail="Cancel an active consultation before removing it from history.")
+    if user.role == "student":
+        item.requester_hidden = True
+    else:
+        item.faculty_hidden = True
+    if item.requester_hidden and item.faculty_hidden:
+        db.delete(item)
+    db.commit()
+    return Response(status_code=204)
 
 
 @app.get("/api/collaborations")

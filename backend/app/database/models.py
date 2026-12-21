@@ -163,6 +163,8 @@ class GuidanceRequest(Base):
     suggested_day: Mapped[str] = mapped_column(String(12), default="")
     suggested_time: Mapped[str] = mapped_column(String(5), default="")
     status: Mapped[str] = mapped_column(String(24), default="pending")
+    requester_hidden: Mapped[bool] = mapped_column(default=False)
+    faculty_hidden: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     requester: Mapped[User] = relationship(foreign_keys=[requester_id])
