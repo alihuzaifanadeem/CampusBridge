@@ -21,7 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import String, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -610,7 +610,7 @@ def list_users(
         query = query.where(User.availability == availability)
     if q.strip():
         pattern = f"%{q.strip()}%"
-        query = query.where(or_(User.full_name.ilike(pattern), User.department.ilike(pattern), User.designation.ilike(pattern), User.expertise.cast(String).ilike(pattern), User.bio.ilike(pattern)))
+        query = query.where(or_(User.full_name.ilike(pattern), User.department.ilike(pattern), User.campus.ilike(pattern), User.designation.ilike(pattern), User.expertise.cast(String).ilike(pattern), User.bio.ilike(pattern)))
     query = query.order_by(User.full_name).limit(150)
     return [user_dict(u) for u in db.scalars(query).all()]
 

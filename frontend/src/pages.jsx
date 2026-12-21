@@ -458,13 +458,58 @@ function CampusFilterGroup({ options, value, onChange }) {
   return <FilterSection title="Campus location">{[['', 'All campuses'], ...options.map(option => [option, option])].map(([campus, label]) => <label key={label} className="filter-option"><input type="radio" name="faculty-campus" checked={value === campus} onChange={() => onChange(campus)} /><span>{label}</span></label>)}</FilterSection>
 }
 
+function FacultySearchPicker({ users, token, isLive, onSelect }) {
+  const listId = useId()
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [searchError, setSearchError] = useState(false)
+  const [highlighted, setHighlighted] = useState(-1)
+  const localMatches = users.filter(person => person.role === 'faculty' && person.verified && (!query.trim() || [person.full_name, person.department, person.campus, person.designation, ...(person.expertise || [])].join(' ').toLowerCase().includes(query.trim().toLowerCase())))
+  const matches = (query.trim() && isLive ? results : localMatches).slice(0, 8)
+
+  useEffect(() => {
+    if (!isLive || !query.trim()) { setResults([]); setLoading(false); setSearchError(false); return }
+    let cancelled = false
+    setLoading(true)
+    setSearchError(false)
+    const timer = window.setTimeout(() => {
+      request(`/users?role=faculty&q=${encodeURIComponent(query.trim())}`, {}, token)
+        .then(data => { if (!cancelled) setResults(data.filter(person => person.role === 'faculty' && person.verified)) })
+        .catch(() => { if (!cancelled) setSearchError(true) })
+        .finally(() => { if (!cancelled) setLoading(false) })
+    }, 220)
+    return () => { cancelled = true; window.clearTimeout(timer) }
+  }, [query, isLive, token])
+
+  return <div className="faculty-picker">
+    <label htmlFor={listId}>Faculty member</label>
+    <div className="faculty-picker-search"><Search size={17} aria-hidden="true" /><input id={listId} type="search" autoFocus value={query} role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls={`${listId}-results`} aria-activedescendant={highlighted >= 0 ? `${listId}-option-${highlighted}` : undefined} placeholder="Search teacher, department, or campus" onChange={event => { setQuery(event.target.value); setHighlighted(-1) }} onKeyDown={event => {
+      if (event.key === 'ArrowDown' && matches.length) { event.preventDefault(); setHighlighted(index => (index + 1) % matches.length) }
+      if (event.key === 'ArrowUp' && matches.length) { event.preventDefault(); setHighlighted(index => index <= 0 ? matches.length - 1 : index - 1) }
+      if (event.key === 'Enter' && highlighted >= 0 && matches[highlighted]) { event.preventDefault(); onSelect(matches[highlighted]) }
+    }} /></div>
+    <div className="faculty-picker-results" id={`${listId}-results`} role="listbox" aria-label="Matching faculty members">
+      {loading && <p className="faculty-picker-note" role="status">Searching faculty…</p>}
+      {!loading && searchError && <p className="faculty-picker-note" role="alert">Search is unavailable. Try again in a moment.</p>}
+      {!loading && !searchError && matches.map((person, index) => <button type="button" role="option" aria-selected={highlighted === index} id={`${listId}-option-${index}`} className={highlighted === index ? 'faculty-picker-option faculty-picker-option-active' : 'faculty-picker-option'} key={person.id} onMouseEnter={() => setHighlighted(index)} onClick={() => onSelect(person)}><Avatar user={person} size="sm" /><span><strong>{person.full_name}</strong><small>{person.department} · {person.campus}</small></span><ChevronRight size={15} aria-hidden="true" /></button>)}
+      {!loading && !searchError && !matches.length && <p className="faculty-picker-note">{query.trim() ? 'No verified faculty found. Try a different name or department.' : 'Type to find a verified faculty member.'}</p>}
+    </div>
+    <small className="faculty-picker-hint">{query.trim() ? 'Keep typing to narrow the results.' : 'Search all verified faculty by name, department, or campus.'}</small>
+  </div>
+}
+
 function ConsultationRequestDialog({ faculty, onClose }) {
-  const { createGuidance, users } = useCampusBridge()
-  const [selectedFacultyId, setSelectedFacultyId] = useState(faculty ? String(faculty.id) : '')
+  const { createGuidance, users, token, isLive } = useCampusBridge()
+  const [pickedFaculty, setPickedFaculty] = useState(null)
   const [form, setForm] = useState({ topic: '', message: '', preferred_day: 'Flexible', preferred_time: '' })
   const [busy, setBusy] = useState(false)
-  const selectedFaculty = faculty || users.find(person => String(person.id) === selectedFacultyId && person.role === 'faculty' && person.verified)
-  const facultyWorkingDays = selectedFaculty ? weekdays.filter(day => !(selectedFaculty.schedule || []).some(slot => slot.day === day && slot.off)) : []
+  const [error, setError] = useState('')
+  const selectedFaculty = faculty || pickedFaculty
+  const windows = consultationWindows(selectedFaculty?.schedule)
+  const daysOff = new Set((selectedFaculty?.schedule || []).filter(slot => slot.off).map(slot => slot.day))
+  const facultyWorkingDays = windows.length ? [...new Set(windows.map(slot => slot.day))] : weekdays.filter(day => !daysOff.has(day))
+  const dayWindows = windows.filter(slot => slot.day === form.preferred_day)
   useEffect(() => {
     const closeOnEscape = event => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', closeOnEscape)
@@ -473,16 +518,40 @@ function ConsultationRequestDialog({ faculty, onClose }) {
   const submit = async event => {
     event.preventDefault()
     if (busy || !selectedFaculty) return
+    const start = scheduleMinutes(form.preferred_time)
+    if (form.preferred_day !== 'Flexible' && dayWindows.length && (start == null || !dayWindows.some(slot => start >= slot.start && start + 30 <= slot.end))) {
+      setError('Choose a 30-minute start time within the faculty member’s consultation hours.')
+      return
+    }
     setBusy(true)
     try {
-      const requested_slot = `${form.preferred_day}${form.preferred_time ? ` · ${form.preferred_time}` : ''}`
+      const requested_slot = form.preferred_day === 'Flexible'
+        ? `Flexible${form.preferred_time ? ` · ${form.preferred_time}` : ''}`
+        : `${form.preferred_day} at ${form.preferred_time}`
       await createGuidance({ topic: form.topic, message: form.message, requested_slot, faculty_id: selectedFaculty.id })
       onClose()
     } catch {
       setBusy(false)
     }
   }
-  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}><section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="consultation-dialog-title"><div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2 id="consultation-dialog-title">Request a consultation</h2></div><button type="button" className="icon-button" aria-label="Close consultation form" onClick={onClose}><X size={18} /></button></div><form onSubmit={submit} className="stack-form">{!faculty && <label>Faculty member<select required autoFocus value={selectedFacultyId} onChange={event => { setSelectedFacultyId(event.target.value); setForm(current => ({ ...current, preferred_day: 'Flexible', preferred_time: '' })) }}><option value="">Select a verified faculty member</option>{users.filter(person => person.role === 'faculty' && person.verified).map(person => <option key={person.id} value={person.id}>{person.full_name} · {person.department}</option>)}</select></label>}{selectedFaculty && <div className="modal-person"><Avatar user={selectedFaculty} size="sm" /><div><strong>{selectedFaculty.full_name}</strong><small>{selectedFaculty.department} · {selectedFaculty.campus}</small></div></div>}<label>Topic<input autoFocus={Boolean(faculty)} required minLength="3" maxLength="160" value={form.topic} onChange={event => setForm({ ...form, topic: event.target.value })} placeholder="e.g. Final year project proposal" /></label><label>What would you like to discuss?<textarea required minLength="10" maxLength="1000" rows="4" value={form.message} onChange={event => setForm({ ...form, message: event.target.value })} placeholder="Share a few details so the faculty member can prepare…" /></label><label>Preferred day<select value={form.preferred_day} disabled={!selectedFaculty} onChange={event => setForm({ ...form, preferred_day: event.target.value })}><option>Flexible</option>{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label><label>Preferred timing<input type="time" value={form.preferred_time} disabled={!selectedFaculty} onChange={event => setForm({ ...form, preferred_time: event.target.value })} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || !selectedFaculty}><Send size={15} />{busy ? 'Sending…' : 'Send request'}</button></div></form></section></div>
+  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
+    <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="consultation-dialog-title">
+      <div className="modal-heading"><div><span className="eyebrow">Academic guidance</span><h2 id="consultation-dialog-title">Request a consultation</h2></div><button type="button" className="icon-button" aria-label="Close consultation form" onClick={onClose}><X size={18} /></button></div>
+      {!selectedFaculty && <FacultySearchPicker users={users} token={token} isLive={isLive} onSelect={person => { setPickedFaculty(person); setForm(current => ({ ...current, preferred_day: 'Flexible', preferred_time: '' })); setError('') }} />}
+      {selectedFaculty && <form onSubmit={submit} className="stack-form">
+        <div className="modal-person"><Avatar user={selectedFaculty} size="sm" /><div><strong>{selectedFaculty.full_name}</strong><small>{selectedFaculty.department} · {selectedFaculty.campus}</small></div>{!faculty && <button type="button" className="faculty-picker-change" onClick={() => { setPickedFaculty(null); setForm(current => ({ ...current, preferred_day: 'Flexible', preferred_time: '' })); setError('') }}>Change</button>}</div>
+        <label>Topic<input autoFocus={Boolean(faculty)} required minLength="3" maxLength="160" value={form.topic} onChange={event => setForm({ ...form, topic: event.target.value })} placeholder="e.g. Final year project proposal" /></label>
+        <label>What would you like to discuss?<textarea required minLength="10" maxLength="1000" rows="4" value={form.message} onChange={event => setForm({ ...form, message: event.target.value })} placeholder="Share a few details so the faculty member can prepare…" /></label>
+        <label>Preferred day<select value={form.preferred_day} onChange={event => { setForm({ ...form, preferred_day: event.target.value, preferred_time: '' }); setError('') }}><option>Flexible</option>{facultyWorkingDays.map(day => <option key={day}>{day}</option>)}</select></label>
+        {windows.length > 0 && form.preferred_day === 'Flexible' && <small className="consultation-time-help">Choose a day to see this faculty member’s consultation hours, or keep Flexible.</small>}
+        {!windows.length && <small className="consultation-time-help">Consultation hours are not published yet. Share a preferred day and time; the faculty member will confirm.</small>}
+        <label>Preferred timing<input type="time" required={form.preferred_day !== 'Flexible'} value={form.preferred_time} onChange={event => { setForm({ ...form, preferred_time: event.target.value }); setError('') }} /></label>
+        {dayWindows.length > 0 && <small className="consultation-time-help">Available consultation hours: {dayWindows.map(slot => `${scheduleTimeLabel(`${String(Math.floor(slot.start / 60)).padStart(2, '0')}:${String(slot.start % 60).padStart(2, '0')}`)}–${scheduleTimeLabel(`${String(Math.floor(slot.end / 60)).padStart(2, '0')}:${String(slot.end % 60).padStart(2, '0')}`)}`).join(', ')}. Choose a start time with at least 30 minutes remaining.</small>}
+        {error && <p className="schedule-form-error" role="alert">{error}</p>}
+        <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}><Send size={15} />{busy ? 'Sending…' : 'Send request'}</button></div>
+      </form>}
+    </section>
+  </div>
 }
 
 function FacultyCard({ person, availabilityOptions, onConsult, canConsult }) {
