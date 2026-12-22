@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './Layout.jsx'
-import SportsDepartmentPage from './SportsDepartmentPage.jsx'
+import SportsDepartmentPage from './SportsHubPage.jsx'
 import { request, postJson, patchJson, putForm, setAccessToken, clearAccessToken, refreshSession, logoutSession } from './api.js'
 import { demoCollaborations, demoGuidance, demoPosts, demoUsers } from './demoData.js'
 import { defaultDirectoryFilters } from './directoryFilters.js'

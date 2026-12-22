@@ -60,6 +60,8 @@ Google/Microsoft sign-in appears when registered provider credentials are config
 
 University athlete status and sports records are managed only by the Sports Department HOD. Students cannot enable the athlete badge or change competition and medal counts in Profile settings. The HOD uses **Sports Department** in the sidebar to find a student, verify athlete status, enter sports, medals and yearly competition entries, and view totals across all active student athletes. The report uses the saved records; it shows empty states until the HOD enters data.
 
+The HOD workspace has separate **Department report** and **Manage athletes** views. The report charts competition entries by sport and year, medals by sport, athletes by campus, and top athletes. **Download CSV** exports the current department totals and breakdowns. **Print / Save PDF** opens the browser print dialog with a report-only layout; choose a printer or Save as PDF there. The report contains actual saved records and therefore begins with zero values until athletes are verified and results entered.
+
 For an existing local database, provision the requested Sheraz account once with `docker compose exec -T api python create_sports_hod.py > .local/sports-hod-credentials.txt`. The script generates a unique password and writes it only to that ignored local file. Sign in as `sheraz.sports@campusbridge.edu` with the password in the file. Keep the file private. Fresh development demo seeds also create Sheraz when `SEED_DEMO_DATA=true` and an explicit strong `DEMO_PASSWORD` is configured. Public registration does not grant the HOD role.
 
 ## Implemented modules

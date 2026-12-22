@@ -5,7 +5,7 @@ export default function AnnualParticipationEditor({ rows, onChange }) {
   const update = (index, field, value) => onChange(rows.map((row, i) => i === index ? { ...row, [field]: value } : row))
   return <section className="annual-participation-editor" aria-labelledby="annual-participation-title">
     <div className="annual-participation-heading">
-      <div><h3 id="annual-participation-title">Competition entries by year</h3><p>Enter the total competitions you represented your university in across all sports for each year. These records update your profile chart.</p></div>
+      <div><h3 id="annual-participation-title">Competition entries by year</h3><p>Enter your total university competition entries across all sports for each year. These records update the participation chart.</p></div>
       <button type="button" className="button button-secondary button-small" onClick={() => onChange([...rows, { year: '', count: '' }])}><Plus size={15} />Add year</button>
     </div>
     {!rows.length && <p className="annual-participation-empty">No years added yet. Choose Add year to record your participation.</p>}
