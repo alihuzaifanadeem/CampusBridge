@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './Layout.jsx'
+import SportsDepartmentPage from './SportsDepartmentPage.jsx'
 import { request, postJson, patchJson, putForm, setAccessToken, clearAccessToken, refreshSession, logoutSession } from './api.js'
 import { demoCollaborations, demoGuidance, demoPosts, demoUsers } from './demoData.js'
 import { defaultDirectoryFilters } from './directoryFilters.js'
@@ -411,6 +412,7 @@ export default function App() {
         <Route path="schedule" element={<Protected allow={['faculty']}><SchedulePage /></Protected>} />
         <Route path="collaborations" element={<Protected allow={['faculty']} requireVerified><CollaborationPage /></Protected>} />
         <Route path="admin" element={<Protected allow={['admin', 'system_admin']}><AdminPage /></Protected>} />
+        <Route path="sports-department" element={<Protected allow={['sports_hod']}><SportsDepartmentPage /></Protected>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

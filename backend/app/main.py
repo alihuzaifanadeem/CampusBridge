@@ -165,6 +165,19 @@ class AnnualCompetition(BaseModel):
     count: int = Field(ge=0, le=10000, strict=True)
 
 
+class SportRecord(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    competitions: int = Field(default=0, ge=0, le=10000)
+    medals: dict[Literal["gold", "silver", "bronze"], int] = Field(default_factory=dict)
+    record: str = Field(default="", max_length=255)
+
+
+class AthleteRecordUpdate(BaseModel):
+    university_representative: bool
+    sports: list[SportRecord] = Field(default_factory=list, max_length=30)
+    annual_competitions: list[AnnualCompetition] = Field(default_factory=list, max_length=150)
+
+
 class ProfileUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     campus: str | None = Field(default=None, max_length=80)
@@ -554,7 +567,8 @@ def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = D
             raise HTTPException(status_code=422, detail="Choose a valid faculty availability status.")
     if user.role != "student":
         allowed.pop("academic_progress", None)
-        allowed.pop("athletics", None)
+    # Athlete status and records are verified by the sports department only.
+    allowed.pop("athletics", None)
     if user.role != "faculty":
         allowed.pop("availability", None)
         allowed.pop("schedule", None)
@@ -585,6 +599,72 @@ def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = D
     db.commit()
     db.refresh(user)
     return user_dict(user)
+
+
+@app.get("/api/sports/students")
+def sports_students(q: str = "", db: Session = Depends(get_db), hod: User = Depends(require_roles("sports_hod"))) -> list[dict[str, Any]]:
+    query = select(User).where(User.role == "student", User.active.is_(True))
+    if q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.where(or_(User.full_name.ilike(pattern), User.email.ilike(pattern)))
+    return [user_dict(item) for item in db.scalars(query.order_by(User.full_name).limit(250)).all()]
+
+
+@app.put("/api/sports/students/{student_id}/athletics")
+def save_athlete_record(student_id: int, body: AthleteRecordUpdate, db: Session = Depends(get_db), hod: User = Depends(require_roles("sports_hod"))) -> dict[str, Any]:
+    student = db.get(User, student_id)
+    if not student or student.role != "student" or not student.active:
+        raise HTTPException(404, "Student not found.")
+    sports = [item.model_dump() for item in body.sports]
+    annual = [item.model_dump() for item in body.annual_competitions]
+    if len({item["name"].strip().casefold() for item in sports}) != len(sports):
+        raise HTTPException(422, "Enter each sport only once.")
+    if len({item["year"] for item in annual}) != len(annual):
+        raise HTTPException(422, "Enter each participation year only once.")
+    if any(set(item["medals"]) - {"gold", "silver", "bronze"} or any(value < 0 for value in item["medals"].values()) for item in sports):
+        raise HTTPException(422, "Medal counts must be non-negative.")
+    student.athletics = {"university_representative": body.university_representative,
+        "sports": sports, "annual_competitions": sorted(annual, key=lambda item: item["year"]),
+        "years_active": sum(item["count"] > 0 for item in annual)} if body.university_representative else {}
+    db.commit()
+    db.refresh(student)
+    return user_dict(student)
+
+
+@app.get("/api/sports/report")
+def sports_report(db: Session = Depends(get_db), hod: User = Depends(require_roles("sports_hod"))) -> dict[str, Any]:
+    students = db.scalars(select(User).where(User.role == "student", User.active.is_(True))).all()
+    athletes = [student for student in students if (student.athletics or {}).get("university_representative")]
+    sports: dict[str, dict[str, int]] = {}
+    years: dict[int, int] = {}
+    campuses: dict[str, int] = {}
+    athlete_totals: list[dict[str, Any]] = []
+    for student in athletes:
+        campuses[student.campus or "Unspecified"] = campuses.get(student.campus or "Unspecified", 0) + 1
+        personal_medals = 0
+        personal_competitions = 0
+        for item in student.athletics.get("sports", []):
+            name = str(item.get("name", "")).strip()
+            if not name:
+                continue
+            row = sports.setdefault(name, {"athletes": 0, "competitions": 0, "medals": 0})
+            row["athletes"] += 1
+            row["competitions"] += max(0, int(item.get("competitions") or 0))
+            row["medals"] += sum(max(0, int((item.get("medals") or {}).get(color) or 0)) for color in ("gold", "silver", "bronze"))
+            personal_competitions += max(0, int(item.get("competitions") or 0))
+            personal_medals += sum(max(0, int((item.get("medals") or {}).get(color) or 0)) for color in ("gold", "silver", "bronze"))
+        athlete_totals.append({"id": student.id, "name": student.full_name, "campus": student.campus,
+            "competitions": personal_competitions, "medals": personal_medals})
+        for item in student.athletics.get("annual_competitions", []):
+            year = int(item.get("year"))
+            years[year] = years.get(year, 0) + max(0, int(item.get("count") or 0))
+    return {"athletes": len(athletes), "students": len(students),
+        "competitions": sum(row["competitions"] for row in sports.values()),
+        "medals": sum(row["medals"] for row in sports.values()),
+        "sports": [{"name": name, **values} for name, values in sorted(sports.items())],
+        "years": [{"year": year, "count": count} for year, count in sorted(years.items())],
+        "campuses": [{"name": name, "athletes": count} for name, count in sorted(campuses.items())],
+        "top_athletes": sorted(athlete_totals, key=lambda item: (-item["medals"], -item["competitions"], item["name"]))[:10]}
 
 
 @app.get("/api/users")
@@ -1518,12 +1598,6 @@ def seed_demo_athlete() -> None:
     with SessionLocal() as db:
         athlete = db.scalar(select(User).where(User.email == "athlete@campusbridge.edu"))
         if athlete:
-            if athlete.role == "student":
-                athlete.athletics = {}
-                athlete.academic_progress = {}
-                athlete.bio = "Computer Science student interested in software development and research."
-                athlete.expertise = ["Computer Science", "Python", "Artificial Intelligence"]
-            db.commit()
             return
         db.add(User(
             email="athlete@campusbridge.edu",
@@ -1542,6 +1616,16 @@ def seed_demo_athlete() -> None:
         db.commit()
 
 
+def seed_sports_hod() -> None:
+    with SessionLocal() as db:
+        if db.scalar(select(User.id).where(User.email == "sheraz.sports@campusbridge.edu")):
+            return
+        db.add(User(email="sheraz.sports@campusbridge.edu", password_hash=hash_password(DEMO_PASSWORD),
+            full_name="Sheraz", role="sports_hod", campus="Main Campus", department="Sports Department",
+            designation="Head of Department", bio="Sports Department athlete records and participation analytics.", verified=True))
+        db.commit()
+
+
 @app.on_event("startup")
 def startup() -> None:
     if os.getenv("SEED_DEMO_DATA", "false").lower() == "true":
@@ -1549,3 +1633,4 @@ def startup() -> None:
             raise RuntimeError("Demo seeding requires development mode and an explicit strong DEMO_PASSWORD.")
         seed_demo_data()
         seed_demo_athlete()
+        seed_sports_hod()

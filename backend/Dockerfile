@@ -4,5 +4,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-imp
 COPY requirements.txt requirements.lock ./
 RUN pip install --no-cache-dir -r requirements.lock
 COPY app ./app
+COPY create_sports_hod.py ./create_sports_hod.py
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

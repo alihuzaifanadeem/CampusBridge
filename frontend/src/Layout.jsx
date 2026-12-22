@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { Bell, Bookmark, BriefcaseBusiness, ChevronDown, CircleHelp, FilePlus2, GraduationCap, Home, LogOut, Menu, MessageCircle, Search, Settings, UsersRound, X } from 'lucide-react'
+import { Bell, Bookmark, BriefcaseBusiness, ChevronDown, CircleHelp, FilePlus2, GraduationCap, Home, LogOut, Menu, MessageCircle, Search, Settings, Trophy, UsersRound, X } from 'lucide-react'
 import { Avatar, CampusMark, RoleBadge, Toast } from './components.jsx'
 import { useCampusBridge } from './App.jsx'
 
@@ -20,6 +20,7 @@ export default function Layout() {
     { to: '/saved', label: 'Saved discussions', icon: Bookmark },
     { to: '/settings', label: 'Settings', icon: Settings },
     ...(user?.role === 'admin' || user?.role === 'system_admin' ? [{ to: '/admin', label: 'Admin console', icon: Settings }] : []),
+    ...(user?.role === 'sports_hod' ? [{ to: '/sports-department', label: 'Sports Department', icon: Trophy }] : []),
   ]
   return <div className="app-frame">
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>

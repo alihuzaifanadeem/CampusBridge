@@ -14,6 +14,6 @@ export default function AnnualParticipationEditor({ rows, onChange }) {
       <label>Competition entries<input aria-label={`Competition entries ${index + 1}`} type="number" required min="0" max="10000" step="1" placeholder="0" value={row.count} onChange={e => update(index, 'count', e.target.value)} /></label>
       <button type="button" className="button button-secondary button-small text-danger" aria-label={`Remove participation year ${row.year || index + 1}`} onClick={() => onChange(rows.filter((_, i) => i !== index))}><Trash2 size={15} />Remove</button>
     </div>)}
-    <small>Years participated counts years with at least one competition. Select Save changes below to save your records.</small>
+    <small>Years participated counts years with at least one competition. Save the athlete record when finished.</small>
   </section>
 }

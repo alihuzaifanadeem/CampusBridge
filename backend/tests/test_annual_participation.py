@@ -6,7 +6,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.main import ProfileUpdate, update_me, user_dict
+from app.main import AthleteRecordUpdate, ProfileUpdate, save_athlete_record, sports_report, update_me, user_dict
 from app.database import User, engine
 
 
@@ -25,7 +25,7 @@ class AnnualParticipationTests(unittest.TestCase):
             with self.subTest(records=records), self.assertRaises(ValidationError):
                 ProfileUpdate(athletics={"annual_competitions": records})
 
-    def test_profile_save_round_trip_and_clear(self):
+    def test_only_hod_can_save_athlete_record(self):
         with engine.connect() as connection:
             transaction = connection.begin()
             try:
@@ -40,13 +40,22 @@ class AnnualParticipationTests(unittest.TestCase):
                     update_me(body, db=db, user=user)
                     db.expire_all()
                     saved = user_dict(db.get(User, user.id))["athletics"]
+                    self.assertEqual(saved, {})
+                    hod = User(email=f"hod-{uuid4()}@example.test", full_name="Test HOD", password_hash="not-a-login", role="sports_hod")
+                    db.add(hod)
+                    db.flush()
+                    save_athlete_record(user.id, AthleteRecordUpdate(university_representative=True,
+                        sports=[{"name": "Swimming", "competitions": 3, "medals": {"gold": 1}}],
+                        annual_competitions=[{"year": 2025, "count": 0}, {"year": 2024, "count": 3}]), db=db, hod=hod)
+                    db.expire_all()
+                    saved = user_dict(db.get(User, user.id))["athletics"]
                     self.assertEqual(saved["annual_competitions"], [{"year": 2024, "count": 3}, {"year": 2025, "count": 0}])
                     self.assertEqual(saved["years_active"], 1)
                     self.assertEqual(saved["sports"][0]["name"], "Swimming")
-                    update_me(ProfileUpdate(athletics={**saved, "annual_competitions": []}), db=db, user=user)
+                    self.assertGreaterEqual(sports_report(db=db, hod=hod)["competitions"], 3)
+                    save_athlete_record(user.id, AthleteRecordUpdate(university_representative=False), db=db, hod=hod)
                     db.expire_all()
-                    self.assertEqual(user.athletics["annual_competitions"], [])
-                    self.assertEqual(user.athletics["years_active"], 0)
+                    self.assertEqual(user.athletics, {})
             finally:
                 transaction.rollback()
 
