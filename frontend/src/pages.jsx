@@ -736,13 +736,15 @@ export function PublicProfilePage() {
     ? [['Degree program', profile.program], ['Department', profile.department], ['Current semester', profile.semester], ['Campus', profile.campus]]
     : profile.role === 'faculty'
       ? [['Designation', profile.designation], ['Department', profile.department], ['Qualifications', profile.qualifications], ['Campus', profile.campus]]
-      : [['Class year', profile.passing_year ? `Class of ${profile.passing_year}` : 'Not provided'], ['Department', profile.department], ['Program', profile.program], ['Campus', profile.campus]]
+      : profile.role === 'alumni'
+        ? [['Class year', profile.passing_year ? `Class of ${profile.passing_year}` : 'Not provided'], ['Department', profile.department], ['Program', profile.program], ['Campus', profile.campus]]
+        : [['Designation', profile.designation || labelRole(profile.role)], ['Department', profile.department], ['Email', profile.email], ['Campus', profile.campus]]
 
   return <div className="public-profile-page">
     <Link to="/" className="back-link"><ArrowLeft size={16} />Back to home feed</Link>
     <section className="public-profile-hero">
       <ProfileCover cover={profile.profile_cover} className="public-profile-cover" label="CampusBridge · Academic community" />
-      <div className="public-profile-identity"><Avatar user={profile} size="xxl" /><div className="public-profile-heading"><h1>{profile.full_name}</h1><p>{subtitle}</p><div className="public-profile-tags"><RoleBadge user={profile} />{profile.verified && profile.role === 'faculty' && <span className="verified-chip"><BadgeCheck size={14} />Verified faculty</span>}</div></div></div>
+      <div className="public-profile-identity"><Avatar user={profile} size="xxl" /><div className="public-profile-heading"><h1>{profile.full_name}</h1><p>{subtitle}</p><div className="public-profile-tags"><RoleBadge user={profile} />{profile.verified && <span className="verified-chip"><BadgeCheck size={14} />Verified member</span>}</div></div></div>
     </section>
     <div className="public-profile-grid">
       <div className="profile-main-column">
@@ -1350,6 +1352,32 @@ function DirectoryFiltersAdminPanel() {
   return <div className="admin-directory-filters"><div className="admin-toolbar"><div><h2>Faculty directory filters</h2><p>Add, rename, or remove options. Renames update matching records; removing an option keeps existing profile data.</p></div></div><div className="admin-filter-grid">{sections.map(([category, title, description]) => <section className="admin-filter-card" key={category}><h3>{title}</h3><p>{description}</p><div className="admin-filter-options">{directoryFilters[category].map(item => { const value = typeof item === 'string' ? item : item.value; const label = typeof item === 'string' ? item : item.label; const isEditing = editing?.category === category && editing.value === value; return <div className={`admin-filter-item${isEditing ? ' admin-filter-item-editing' : ''}`} key={value}>{isEditing ? <form className="admin-filter-edit" onSubmit={saveEdit}><input autoFocus aria-label={`Rename ${label}`} maxLength={80} minLength={2} required value={editing.label} onChange={event => setEditing({ ...editing, label: event.target.value })} /><button type="submit" className="admin-filter-icon" aria-label={`Save ${label}`} disabled={Boolean(saving)}><Check size={15} /></button><button type="button" className="admin-filter-icon" aria-label={`Cancel editing ${label}`} onClick={() => setEditing(null)}><X size={15} /></button></form> : <><span>{label}</span><button type="button" className="admin-filter-icon" aria-label={`Edit ${label}`} title={`Edit ${label}`} disabled={Boolean(saving)} onClick={() => setEditing({ category, value, label })}><Pencil size={14} /></button><button type="button" className="admin-filter-icon admin-filter-remove" aria-label={`Remove ${label}`} title={`Remove ${label}`} disabled={Boolean(saving)} onClick={() => removeOption(category, value, label)}><Trash2 size={14} /></button></>}</div> })}</div><form onSubmit={event => addOption(event, category)}><label htmlFor={`admin-filter-${category}`}>New option</label><div><input id={`admin-filter-${category}`} value={drafts[category] || ''} onChange={event => setDrafts(current => ({ ...current, [category]: event.target.value }))} maxLength={80} placeholder={`Add ${title.toLowerCase().replace(/s$/, '')}`} required minLength={2} /><button className="button button-primary button-small" disabled={Boolean(saving)}><Plus size={14} />{saving === category ? 'Adding…' : 'Add'}</button></div></form></section>)}</div></div>
 }
 
+function ModerationPanel({ posts, onRemove }) {
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
+  const [campus, setCampus] = useState('all')
+  const [selectedId, setSelectedId] = useState(null)
+  const selectedPost = posts.find(post => post.id === selectedId)
+  const categories = [...new Set(posts.map(post => post.category).filter(Boolean))].sort()
+  const campuses = [...new Set(posts.map(post => post.campus).filter(Boolean))].sort()
+  const visiblePosts = posts.filter(post => {
+    const text = [post.title, post.content, post.author?.full_name, ...(post.tags || [])].join(' ').toLowerCase()
+    return (!query.trim() || text.includes(query.trim().toLowerCase())) && (category === 'all' || post.category === category) && (campus === 'all' || post.campus === campus)
+  })
+  useEffect(() => {
+    if (!selectedPost) return
+    const onKeyDown = event => { if (event.key === 'Escape') setSelectedId(null) }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedPost])
+  return <>
+    <div className="admin-toolbar"><div><h2>Moderate academic posts</h2><p>Find and review a post before removing it.</p></div><span className="muted-small">{visiblePosts.length} of {posts.length} posts</span></div>
+    <div className="moderation-filters"><label><Search size={16} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search posts or authors" aria-label="Search posts or authors" /></label><select value={category} onChange={event => setCategory(event.target.value)} aria-label="Filter posts by category"><option value="all">All categories</option>{categories.map(item => <option key={item} value={item}>{item}</option>)}</select><select value={campus} onChange={event => setCampus(event.target.value)} aria-label="Filter posts by campus"><option value="all">All campuses</option>{campuses.map(item => <option key={item} value={item}>{item}</option>)}</select></div>
+    <div className="moderation-list">{visiblePosts.map(post => <div className="moderation-row" key={post.id}><Avatar user={post.author} size="sm" /><button type="button" className="moderation-open" onClick={() => setSelectedId(post.id)} aria-label={`Open post ${post.title}`}><strong>{post.title}</strong><small>{post.author?.full_name} · {post.category || 'Post'} · {post.campus || 'All Campuses'} · {formatDate(post.created_at)}</small><p>{post.content}</p></button><button type="button" className="button button-danger-soft button-small" onClick={() => onRemove(post)}><X size={13} />Remove</button></div>)}{!visiblePosts.length && <div className="empty-state">No posts match these filters.</div>}</div>
+    {selectedPost && <div className="moderation-preview-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedId(null) }}><section className="moderation-preview" role="dialog" aria-modal="true" aria-label={`Review post: ${selectedPost.title}`}><div className="moderation-preview-head"><span>Post review</span><button type="button" className="icon-button" onClick={() => setSelectedId(null)} aria-label="Close post preview" autoFocus><X size={18} /></button></div><div className="moderation-preview-body"><PostCard post={selectedPost} /></div><div className="moderation-preview-footer"><button type="button" className="button button-secondary button-small" onClick={() => setSelectedId(null)}>Close</button><button type="button" className="button button-danger-soft button-small" onClick={() => { onRemove(selectedPost); setSelectedId(null) }}><Trash2 size={14} />Remove post</button></div></section></div>}
+  </>
+}
+
 export function AdminPage() {
   const { user, token, isLive, users, posts, setPosts, setUsers, notify } = useCampusBridge()
   const [search, setSearch] = useState('')
@@ -1361,7 +1389,7 @@ export function AdminPage() {
       try { const [stats, records] = await Promise.all([request('/admin/overview', {}, token), request('/admin/users', {}, token)]); setOverview(stats); setAdminUsers(records) } catch (error) { notify(error.message, 'error') }
   }
   const updateAdminUser = async (person, change) => {
-    if (isLive) { try { const updated = await patchJson(`/admin/users/${person.id}`, change, token); setAdminUsers(items => items.map(item => item.id === person.id ? updated : item)); notify('Account updated.') } catch (error) { notify(error.message, 'error') }; return }
+    if (isLive) { try { const updated = await patchJson(`/admin/users/${person.id}`, change, token); setAdminUsers(items => items.map(item => item.id === person.id ? updated : item)); setUsers(items => items.map(item => item.id === person.id ? updated : item)); notify('Account updated.') } catch (error) { notify(error.message, 'error') }; return }
     setAdminUsers(items => items.map(item => item.id === person.id ? { ...item, ...change } : item)); setUsers(items => items.map(item => item.id === person.id ? { ...item, ...change } : item)); notify('Account updated in the demo session.')
   }
   const removePost = async post => {
@@ -1369,11 +1397,11 @@ export function AdminPage() {
     setPosts(items => items.filter(item => item.id !== post.id)); notify('Post removed from demo feed.')
   }
   useEffect(() => { if (isLive) loadAdmin(); else { setAdminUsers(users); setOverview({ users: users.length, students: users.filter(item => item.role === 'student').length, faculty: users.filter(item => item.role === 'faculty').length, pending_faculty: users.filter(item => item.role === 'faculty' && !item.verified).length, posts: posts.length, pending_requests: 1 }) } }, [isLive, token])
-  return <div className="admin-page"><PageHeading eyebrow="Platform management" title={user.role === 'system_admin' ? 'System administration' : 'Admin console'} description="Review accounts, verify faculty profiles, and moderate academic content." action={<button className="button button-secondary" onClick={loadAdmin}><Activity size={15} />Refresh overview</button>} />
+  return <div className="admin-page"><PageHeading eyebrow="Platform management" title={user.role === 'system_admin' ? 'System administration' : 'Admin console'} description="Review accounts, verify members, and moderate academic content." action={<button className="button button-secondary" onClick={loadAdmin}><Activity size={15} />Refresh overview</button>} />
     <div className="admin-metrics"><Metric icon={UsersRound} value={overview.users} label="Total accounts" tone="blue" /><Metric icon={GraduationCap} value={overview.students} label="Students" tone="violet" /><Metric icon={BriefcaseBusiness} value={overview.faculty} label="Faculty" tone="green" /><Metric icon={Clock3} value={overview.pending_faculty} label="Faculty pending review" tone="amber" /></div>
     <section className="panel admin-panel"><div className="admin-tabs">{['Users', 'Signup requests', 'Directory filters', 'Content moderation'].map(item => <button key={item} className={tab === item ? 'profile-tab-active' : ''} onClick={() => setTab(item)}>{item}</button>)}</div>
       <div className={tab === 'Signup requests' ? 'admin-panel-content-hidden' : ''}>
-      {tab === 'Users' ? <AdminUsersPanel users={adminUsers} viewerId={user.id} search={search} onSearchChange={setSearch} onRefresh={loadAdmin} onUpdateUser={updateAdminUser} /> : tab === 'Directory filters' ? <DirectoryFiltersAdminPanel /> : <><div className="admin-toolbar"><div><h2>Moderate academic posts</h2><p>Remove content that violates university community guidelines.</p></div><span className="muted-small">{posts.length} posts in feed</span></div><div className="moderation-list">{posts.map(post => <div className="moderation-row" key={post.id}><Avatar user={post.author} size="sm" /><div><strong>{post.title}</strong><small>{post.author?.full_name} · {formatDate(post.created_at)}</small><p>{post.content}</p></div><button className="button button-danger-soft button-small" onClick={() => removePost(post)}><X size={13} />Remove</button></div>)}{!posts.length && <div className="empty-state">There are no posts to review.</div>}</div></>}
+      {tab === 'Users' ? <AdminUsersPanel users={adminUsers} viewerId={user.id} search={search} onSearchChange={setSearch} onRefresh={loadAdmin} onUpdateUser={updateAdminUser} /> : tab === 'Directory filters' ? <DirectoryFiltersAdminPanel /> : <ModerationPanel posts={posts} onRemove={removePost} />}
       </div>
     </section>
     {tab === 'Signup requests' && <section className="panel signup-review-panel"><SignupRequestsPanel isLive={isLive} token={token} notify={notify} onApproved={loadAdmin} /></section>}

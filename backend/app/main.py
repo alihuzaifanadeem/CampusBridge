@@ -698,7 +698,7 @@ def list_users(
 @app.get("/api/users/{user_id}")
 def get_user(user_id: int, db: Session = Depends(get_db), viewer: User = Depends(current_user)) -> dict[str, Any]:
     target = db.get(User, user_id)
-    if not target or not target.active or (target.role == "faculty" and not target.verified and viewer.role not in {"admin", "system_admin"}):
+    if not target or (not target.active and viewer.role not in {"admin", "system_admin"}) or (target.role == "faculty" and not target.verified and viewer.role not in {"admin", "system_admin"}):
         raise HTTPException(status_code=404, detail="Profile not found.")
     return user_dict(target)
 

@@ -16,7 +16,7 @@ export function Avatar({ user, size = 'md', className = '' }) {
 export function RoleBadge({ user }) {
   if (!user) return null
   const role = user.role || 'student'
-  const detail = role === 'student' ? user.semester || user.program : role === 'alumni' ? `Class of ${user.passing_year || '2024'}` : user.designation || (role === 'faculty' ? 'Faculty' : role.replace('_', ' '))
+  const detail = role === 'student' ? user.semester || user.program : role === 'alumni' ? `Class of ${user.passing_year || '2024'}` : role === 'sports_hod' ? 'Sports HOD' : user.designation || (role === 'faculty' ? 'Faculty' : role.replace('_', ' '))
   return <span className={`role-badge role-${role}`}>{detail || role}</span>
 }
 
