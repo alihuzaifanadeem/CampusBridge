@@ -393,7 +393,7 @@
   .sidebar { transform: translateX(-105%); transition: transform .2s ease; box-shadow: none; }.sidebar.sidebar-open { transform: translateX(0); box-shadow: 18px 0 40px rgba(20, 34, 56, .15); }.sidebar-close { display: inline-grid; margin-left: auto; }.mobile-scrim { position: fixed; inset: 0; z-index: 35; display: block; border: 0; background: rgba(20, 34, 56, .24); }
   .main-shell { margin-left: 0; }.topbar { height: 58px; gap: 8px; padding: 0 12px; }.mobile-menu { display: inline-grid; flex: 0 0 auto; }.global-search { width: auto; flex: 1; height: 35px; padding: 0 9px; }.global-search kbd { display: none; }.global-search input { font-size: 12px; }.top-actions { gap: 4px; }.message-button, .top-create span { display: none; }.top-create { width: 33px; min-height: 33px; padding: 0; }.top-create svg { width: 16px; }.top-avatar { display: none; }.page-region { padding: 20px 13px 38px; }
   .login-screen { display: flex; flex-direction: column; }.login-story { min-height: 0; padding: 20px 20px 22px; }.login-brand { font-size: 14px; }.login-story-content { margin: 22px auto 0; padding: 0; }.login-story h1 { font-size: 32px; }.login-intro { margin-bottom: 15px; font-size: 12px; }.story-points { grid-template-columns: 1fr; gap: 6px; }.story-points > div { min-height: 52px; padding: 8px 10px; }.story-points > div > span { width: 29px; height: 29px; }.story-points p { font-size: 12px; }.story-metrics { grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; }.story-metrics div { min-height: 51px; padding: 6px; }.story-metrics strong { font-size: 13px; }.story-metrics span { font-size: 12px; }.story-footnote { margin-top: 9px; }.login-form-side { min-height: 0; padding: 27px 20px 17px; }.login-form-wrap { width: min(100%, 460px); }.login-title h2 { font-size: 21px; }.login-footer { margin-top: 18px; }
-  .feed-intro { align-items: flex-start; }.feed-intro > .button { min-height: 33px; padding: 0 9px; font-size: 12px; }.feed-intro > .button svg { width: 14px; }.feed-aside { grid-template-columns: 1fr; }
+  .feed-intro { align-items: flex-start; }.feed-intro > .button { min-height: 33px; padding: 0 9px; font-size: 12px; }.feed-intro > .button svg { width: 14px; }.feed-aside, .profile-content-grid > .profile-side-column { display: none; }
   .directory-content { grid-template-columns: 1fr; }.filters-column { display: grid; grid-template-columns: 1fr 1fr; }.filter-card { max-height: 210px; overflow: auto; }.faculty-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.directory-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }.directory-search { height: 40px; }
   .faculty-profile-grid, .profile-content-grid { grid-template-columns: 1fr; }.profile-side-column { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }.profile-side-column > .panel:last-child { grid-column: 1 / -1; }
   .profile-overlap { padding: 0 13px 14px; gap: 9px; }.profile-overlap > .avatar { width: 68px; height: 68px; }.profile-identity { padding-top: 38px; }.profile-identity h1 { font-size: 19px; }.profile-identity .profile-bio { display: none; }.profile-overlap > .button { min-height: 32px; margin-top: 42px; padding: 0 9px; font-size: 12px; }.profile-cover { height: 140px; }.profile-content-grid { margin-top: 2px; }
@@ -426,7 +426,14 @@
 }
 @media (max-width: 760px) { .signup-review-layout { grid-template-columns: 1fr; }.signup-request-list { max-height: 220px; overflow-y: auto; border-right: 0; border-bottom: 1px solid #edf0f4; } }
 @media (max-width: 520px) { .signup-card-images { grid-template-columns: 1fr; }.signup-review-actions { align-items: stretch; flex-direction: column-reverse; }.signup-review-actions .button { justify-content: center; } }
-@media (max-width: 520px) { .feed-toolbar { align-items: stretch; flex-wrap: wrap; gap: 8px; }.feed-toolbar-actions { margin-left: auto; }.select-with-icon select { max-width: 118px; } }
+@media (max-width: 520px) {
+  .feed-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px; }
+  .feed-toolbar .select-with-icon { min-width: 0; width: 100%; padding: 0 6px; gap: 4px; }
+  .feed-toolbar .select-with-icon select { min-width: 0; max-width: 100%; width: 100%; font-size: 11px; }
+  .feed-toolbar-actions { min-width: 0; margin-left: 0; gap: 5px; }
+  .feed-toolbar-actions .filter-button { min-height: 35px; padding: 0 6px; gap: 4px; font-size: 11px; white-space: nowrap; }
+  .feed-toolbar-actions .filter-button svg { width: 13px; height: 13px; flex: none; }
+}
 
 /* Public profiles and post sharing */
 .post-card { scroll-margin-top: 90px; transition: box-shadow .2s, border-color .2s; }
