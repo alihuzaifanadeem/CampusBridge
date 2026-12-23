@@ -575,11 +575,12 @@ def update_me(body: ProfileUpdate, db: Session = Depends(get_db), user: User = D
         allowed.pop("room", None)
         allowed.pop("building", None)
         allowed.pop("office_extension", None)
-        allowed.pop("designation", None)
         allowed.pop("qualifications", None)
         allowed.pop("years_experience", None)
         allowed.pop("consultation_preferences", None)
         allowed.pop("response_time", None)
+    if user.role not in {"faculty", "sports_hod"}:
+        allowed.pop("designation", None)
     if "academic_progress" in allowed:
         submitted = allowed["academic_progress"] or {}
         previous = user.academic_progress or {}
